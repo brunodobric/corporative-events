@@ -1,0 +1,55 @@
+---
+import Base from '../layouts/Base.astro';
+import Turnstile from '../components/Turnstile.astro';
+import { procitaj } from '../lib/env';
+
+// Registracija organizatora. Supabase šalje e-mail za potvrdu adrese.
+if (Astro.locals.user) return Astro.redirect('/nadzorna');
+
+let error = '';
+let poslano = false;
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const password = String(f.get('password') ?? '');
+  if (password.length < 10) {
+    error = 'Lozinka treba imati barem 10 znakova.';
+  } else {
+    const origin = procitaj('SITE_URL') || Astro.url.origin;
+    const { data, error: e } = await Astro.locals.supabase.auth.signUp({
+      email: String(f.get('email') ?? '').trim(),
+      password,
+      options: {
+        emailRedirectTo: `${origin}/prijava`,
+        captchaToken: String(f.get('cf-turnstile-response') ?? '') || undefined,
+        data: { tvrtka: String(f.get('tvrtka') ?? '').trim().slice(0, 200) },
+      },
+    });
+    if (e) {
+      error = e.code === 'captcha_failed' ? 'Provjera da niste robot nije uspjela. Pokušajte ponovno.' : `Registracija nije uspjela (kod: ${e.code ?? 'nepoznat'}).`;
+    } else if (data.session) {
+      return Astro.redirect('/nadzorna');
+    } else {
+      poslano = true;
+    }
+  }
+}
+---
+
+<Base title="Registracija" uski>
+  <h1>Račun za organizatore</h1>
+  {error && <p class="poruka poruka--greska" role="alert">{error}</p>}
+  {
+    poslano ? (
+      <p class="poruka poruka--uspjeh">Poslali smo vam e-mail. Kliknite poveznicu u njemu i zatim se prijavite.</p>
+    ) : (
+      <form method="post" class="karta">
+        <label>Tvrtka<input name="tvrtka" maxlength="200" autocomplete="organization" /></label>
+        <label>E-mail<input type="email" name="email" required autocomplete="email" /></label>
+        <label>Lozinka<input type="password" name="password" required minlength="10" autocomplete="new-password" /></label>
+        <Turnstile />
+        <button type="submit">Napravi račun</button>
+      </form>
+    )
+  }
+  <p>Već imate račun? <a href="/prijava">Prijavite se</a></p>
+</Base>

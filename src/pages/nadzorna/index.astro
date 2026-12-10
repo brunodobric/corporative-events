@@ -1,0 +1,72 @@
+---
+// Nadzorna ploča organizatora: popis evenata i novi event.
+import Base from '../../layouts/Base.astro';
+import { datumVrijeme } from '../../lib/i18n';
+
+const sb = Astro.locals.supabase;
+let error = '';
+
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const nazivEventa = String(f.get('naziv') ?? '').trim();
+  const slug = String(f.get('slug') ?? '').trim().toLowerCase();
+  const pocetak = String(f.get('pocetak') ?? '');
+  const { data, error: e } = await sb
+    .from('eventi')
+    .insert({
+      naziv: nazivEventa,
+      slug,
+      // Polje datetime-local nema zonu; event je u Hrvatskoj.
+      pocetak: pocetak ? new Date(`${pocetak}:00${zagrebOffset(pocetak)}`).toISOString() : null,
+      jezici: f.get('en') ? ['hr', 'en'] : ['hr'],
+    })
+    .select('id')
+    .single();
+  if (!e && data) return Astro.redirect(`/nadzorna/${data.id}`);
+  error = e?.code === '23505' ? 'Ta adresa je zauzeta. Odaberite drugu.' : e?.code === '23514' ? 'Provjerite naziv i adresu (mala slova, brojke i crtice, 3 do 60 znakova).' : 'Event nije spremljen.';
+}
+
+// Pomak Zagreba prema UTC za zadani lokalni datum (+01:00 zimi, +02:00 ljeti).
+function zagrebOffset(lokalno: string): string {
+  const d = new Date(`${lokalno}:00Z`);
+  const ime = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Zagreb', timeZoneName: 'shortOffset' })
+    .formatToParts(d)
+    .find((p) => p.type === 'timeZoneName')?.value;
+  const m = /GMT([+-]\d+)/.exec(ime ?? '');
+  const h = m ? Number(m[1]) : 1;
+  return `${h >= 0 ? '+' : '-'}${String(Math.abs(h)).padStart(2, '0')}:00`;
+}
+
+const { data: eventi } = await sb.from('eventi').select('id, naziv, slug, pocetak, allowed').order('pocetak', { ascending: true, nullsFirst: false });
+---
+
+<Base title="Eventi">
+  <h1>Vaši eventi</h1>
+  {
+    eventi && eventi.length > 0 ? (
+      <table>
+        <thead><tr><th>Event</th><th>Početak</th><th>Stanje</th></tr></thead>
+        <tbody>
+          {eventi.map((e) => (
+            <tr>
+              <td><a href={`/nadzorna/${e.id}`}>{e.naziv}</a></td>
+              <td>{datumVrijeme(e.pocetak, 'hr')}</td>
+              <td>{e.allowed ? 'Otključan' : 'Čeka uplatu'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    ) : (
+      <p>Još nemate nijedan event.</p>
+    )
+  }
+  {error && <p class="poruka poruka--greska" role="alert">{error}</p>}
+  <form method="post" class="karta">
+    <h2>Novi event</h2>
+    <label>Naziv<input name="naziv" required maxlength="200" /></label>
+    <label>Adresa stranice za goste (/e/...)<input name="slug" required pattern="[a-z0-9][a-z0-9\-]{1,58}[a-z0-9]" placeholder="npr. konferencija-2027" /></label>
+    <label>Početak<input type="datetime-local" name="pocetak" /></label>
+    <label class="izbor"><input type="checkbox" name="en" value="1" /> I engleska verzija za goste</label>
+    <button type="submit">Napravi event</button>
+  </form>
+</Base>

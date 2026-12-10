@@ -1,0 +1,16 @@
+---
+import { datumVrijeme, t, type Jezik } from '../lib/i18n';
+import { naziv, opis, type EventJavno } from '../lib/eventi';
+
+interface Props {
+  event: EventJavno;
+  jezik: Jezik;
+}
+const { event, jezik } = Astro.props;
+const gdje = [event.mjesto, event.adresa].filter(Boolean).join(', ');
+---
+
+<h1>{naziv(event, jezik)}</h1>
+{event.pocetak && <p><strong>{t(jezik, 'kada')}:</strong> {datumVrijeme(event.pocetak, jezik)}{event.kraj && ` – ${datumVrijeme(event.kraj, jezik)}`}</p>}
+{gdje && <p><strong>{t(jezik, 'gdje')}:</strong> {gdje}</p>}
+{opis(event, jezik) && <p style="white-space:pre-line">{opis(event, jezik)}</p>}

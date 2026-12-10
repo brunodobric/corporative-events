@@ -1,0 +1,64 @@
+---
+// Kostur svih stranica. Stranice za goste (zaGoste) nemaju izbornik organizatora,
+// a mogu ponuditi promjenu jezika (jezici eventa).
+import '../styles/global.css';
+import { procitaj } from '../lib/env';
+import type { Jezik } from '../lib/i18n';
+
+interface Props {
+  title: string;
+  description?: string;
+  uski?: boolean;
+  zaGoste?: boolean;
+  jezik?: Jezik;
+  jezici?: string[]; // ponuđeni jezici (prekidač se prikazuje kad ih je više)
+}
+const { title, description, uski = false, zaGoste = false, jezik = Astro.locals.jezik, jezici = [] } = Astro.props;
+const user = Astro.locals.user;
+// Ime proizvoda još nije odabrano. Postavlja se varijablom IME_PROIZVODA, a kasnije i u kodu.
+const ime = procitaj('IME_PROIZVODA') || 'Corporate Events';
+const naJeziku = (j: string) => {
+  const u = new URL(Astro.url);
+  u.searchParams.set('lang', j);
+  return u.pathname + u.search;
+};
+---
+
+<!doctype html>
+<html lang={jezik}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    {description && <meta name="description" content={description} />}
+    <meta name="robots" content="noindex, nofollow" />
+  </head>
+  <body>
+    <header class="zaglavlje">
+      {zaGoste ? <span class="zaglavlje__ime">{ime}</span> : <a class="zaglavlje__ime" href="/">{ime}</a>}
+      <nav>
+        {
+          zaGoste ? (
+            jezici.length > 1 && (
+              <span class="jezici">
+                {jezici.map((j) => (j === jezik ? <strong>{j.toUpperCase()}</strong> : <a href={naJeziku(j)}>{j.toUpperCase()}</a>))}
+              </span>
+            )
+          ) : user ? (
+            <>
+              <a href="/nadzorna">Eventi</a>
+              <form method="post" action="/odjava">
+                <button type="submit" class="gumb-tekst">Odjava</button>
+              </form>
+            </>
+          ) : (
+            <a href="/prijava">Prijava</a>
+          )
+        }
+      </nav>
+    </header>
+    <main class:list={['omot', { 'omot--uski': uski }]}>
+      <slot />
+    </main>
+  </body>
+</html>

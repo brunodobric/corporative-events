@@ -1,0 +1,83 @@
+---
+// Jedan event: gosti i odgovori, dodavanje pozvanih na popis.
+// Slanje pozivnica e-poštom i uređivanje eventa dolaze u sljedećem koraku.
+import Base from '../../layouts/Base.astro';
+import { datumVrijeme } from '../../lib/i18n';
+import { procitaj } from '../../lib/env';
+
+const sb = Astro.locals.supabase;
+const id = Astro.params.id ?? '';
+if (!/^[0-9a-f-]{36}$/.test(id)) return Astro.rewrite('/404');
+
+const { data: event } = await sb.from('eventi').select('*').eq('id', id).maybeSingle();
+if (!event) return Astro.rewrite('/404');
+
+let error = '';
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const { error: e } = await sb.from('sudionici').insert({
+    event_id: id,
+    email: String(f.get('email') ?? '').trim().toLowerCase(),
+    ime: String(f.get('ime') ?? '').trim(),
+    prezime: String(f.get('prezime') ?? '').trim(),
+    tvrtka: String(f.get('tvrtka') ?? '').trim(),
+    jezik: f.get('jezik') === 'en' ? 'en' : 'hr',
+  });
+  if (!e) return Astro.redirect(`/nadzorna/${id}`);
+  error = e.code === '23505' ? 'Taj e-mail je već na popisu.' : e.code === '23514' ? 'Provjerite e-mail adresu.' : 'Gost nije dodan.';
+}
+
+const { data: sudionici } = await sb
+  .from('sudionici')
+  .select('email, ime, prezime, tvrtka, izvor, status, token')
+  .eq('event_id', id)
+  .order('created_at');
+const origin = procitaj('SITE_URL') || Astro.url.origin;
+const STATUS: Record<string, string> = { ceka: 'Čeka odgovor', dolazi: 'Dolazi', ne_dolazi: 'Ne dolazi' };
+const dolazi = (sudionici ?? []).filter((s) => s.status === 'dolazi').length;
+---
+
+<Base title={event.naziv}>
+  <p><a href="/nadzorna">Svi eventi</a></p>
+  <h1>{event.naziv}</h1>
+  <p>{datumVrijeme(event.pocetak, 'hr')}</p>
+  {
+    !event.allowed && (
+      <p class="poruka poruka--greska">Event je zaključan dok ne stigne uplata. Gosti do tada ne vide stranicu eventa ni osobne poveznice.</p>
+    )
+  }
+  <p>Stranica za registraciju: <code>{origin}/e/{event.slug}</code>{!event.registracija_otvorena && ' (registracija nije otvorena)'}</p>
+
+  <h2>Gosti ({sudionici?.length ?? 0}, dolazi {dolazi}{event.kapacitet ? ` od ${event.kapacitet}` : ''})</h2>
+  {
+    sudionici && sudionici.length > 0 && (
+      <table>
+        <thead><tr><th>Gost</th><th>E-mail</th><th>Stanje</th><th>Poveznica</th></tr></thead>
+        <tbody>
+          {sudionici.map((s) => (
+            <tr>
+              <td>{[s.ime, s.prezime].filter(Boolean).join(' ')}{s.tvrtka && <span class="sitno"> · {s.tvrtka}</span>}</td>
+              <td>{s.email}</td>
+              <td>{STATUS[s.status] ?? s.status}{s.izvor === 'registracija' && <span class="sitno"> (registracija)</span>}</td>
+              <td><code class="sitno">/s/{s.token.slice(0, 8)}…</code></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    )
+  }
+  {error && <p class="poruka poruka--greska" role="alert">{error}</p>}
+  <form method="post" class="karta">
+    <h3>Dodaj gosta na popis</h3>
+    <label>E-mail<input type="email" name="email" required maxlength="254" /></label>
+    <label>Ime<input name="ime" maxlength="100" /></label>
+    <label>Prezime<input name="prezime" maxlength="100" /></label>
+    <label>Tvrtka<input name="tvrtka" maxlength="200" /></label>
+    {
+      event.jezici.includes('en') && (
+        <label>Jezik pozivnice<select name="jezik"><option value="hr">Hrvatski</option><option value="en">Engleski</option></select></label>
+      )
+    }
+    <button type="submit">Dodaj</button>
+  </form>
+</Base>

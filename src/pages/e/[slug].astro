@@ -1,0 +1,78 @@
+---
+// Javna registracija na event. Gost upiše e-mail i podatke, a osobnu poveznicu (/s/<token>)
+// dobiva samo e-mailom: tako se potvrđuje da je adresa njegova.
+import Base from '../../layouts/Base.astro';
+import Turnstile from '../../components/Turnstile.astro';
+import Pitanja from '../../components/Pitanja.astro';
+import EventZaglavlje from '../../components/EventZaglavlje.astro';
+import { jezikEventa, t, type Kljuc } from '../../lib/i18n';
+import { naziv, nedostajeObavezno, odgovoriIzObrasca, type EventJavno } from '../../lib/eventi';
+import { procitaj } from '../../lib/env';
+import { verifyTurnstile } from '../../lib/turnstile';
+import { mailPoveznica, posaljiMail } from '../../lib/mail';
+
+const slug = Astro.params.slug ?? '';
+const { data } = await Astro.locals.supabase.rpc('event_javno', { p_slug: slug });
+const event = data as EventJavno | null;
+if (!event) return Astro.rewrite('/404');
+
+const jezik = jezikEventa(Astro.locals.jezik, event.jezici);
+let poruka: Kljuc | '' = event.rok_prosao ? 'rok' : !event.registracija_otvorena ? 'zatvoreno' : event.popunjeno ? 'popunjeno' : '';
+let uspjeh = false;
+
+if (Astro.request.method === 'POST' && !poruka) {
+  const f = await Astro.request.formData();
+  const provjera = await verifyTurnstile(String(f.get('cf-turnstile-response') ?? ''), Astro.request.headers.get('CF-Connecting-IP'));
+  const odgovori = odgovoriIzObrasca(f, event.pitanja);
+  if (!provjera.ok) {
+    poruka = 'robot';
+  } else if (nedostajeObavezno(odgovori, event.pitanja)) {
+    poruka = 'greska';
+  } else {
+    const { data: r, error } = await Astro.locals.supabase.rpc('event_registracija', {
+      p_tajna: procitaj('WORKER_TAJNA'),
+      p_slug: slug,
+      p_email: String(f.get('email') ?? ''),
+      p_ime: String(f.get('ime') ?? ''),
+      p_prezime: String(f.get('prezime') ?? ''),
+      p_tvrtka: String(f.get('tvrtka') ?? ''),
+      p_jezik: jezik,
+      p_odgovori: odgovori,
+    });
+    const rez = r as { token?: string; jezik?: 'hr' | 'en'; greska?: string } | null;
+    if (error || !rez) {
+      console.error('event_registracija', error);
+      poruka = 'greska';
+    } else if (rez.greska) {
+      poruka = rez.greska === 'rok' || rez.greska === 'popunjeno' || rez.greska === 'zatvoreno' ? rez.greska : 'greska';
+    } else if (rez.token) {
+      const jezikMaila = rez.jezik ?? jezik;
+      const origin = procitaj('SITE_URL') || Astro.url.origin;
+      const mail = mailPoveznica(jezikMaila, naziv(event, jezikMaila), `${origin}/s/${rez.token}`);
+      await posaljiMail({ to: String(f.get('email') ?? '').trim(), ...mail, kljuc: `reg-${rez.token}-${new Date().toISOString().slice(0, 13)}` });
+      // Ista poruka i kad je e-mail već bio na popisu, da stranica ne otkriva tko je prijavljen.
+      uspjeh = true;
+    }
+  }
+}
+---
+
+<Base title={naziv(event, jezik)} zaGoste jezik={jezik} jezici={event.jezici}>
+  <EventZaglavlje event={event} jezik={jezik} />
+  {uspjeh && <p class="poruka poruka--uspjeh" role="status">{t(jezik, 'poslano')}</p>}
+  {poruka && <p class="poruka poruka--greska" role="alert">{t(jezik, poruka)}</p>}
+  {
+    !uspjeh && event.registracija_otvorena && !event.rok_prosao && !event.popunjeno && (
+      <form method="post" class="karta">
+        <h2>{t(jezik, 'registracija')}</h2>
+        <label>{t(jezik, 'ime')}<input name="ime" required maxlength="100" autocomplete="given-name" /></label>
+        <label>{t(jezik, 'prezime')}<input name="prezime" required maxlength="100" autocomplete="family-name" /></label>
+        <label>{t(jezik, 'tvrtka')}<input name="tvrtka" maxlength="200" autocomplete="organization" /></label>
+        <label>{t(jezik, 'email')}<input type="email" name="email" required maxlength="254" autocomplete="email" /></label>
+        <Pitanja pitanja={event.pitanja} jezik={jezik} />
+        <Turnstile />
+        <button type="submit">{t(jezik, 'posalji')}</button>
+      </form>
+    )
+  }
+</Base>

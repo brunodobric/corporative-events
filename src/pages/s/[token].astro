@@ -1,0 +1,83 @@
+---
+// Osobna poveznica gosta (iz pozivnice ili iz maila nakon registracije).
+// Otvaranje potvrđuje e-mail; gost ovdje odgovara dolazi li i mijenja podatke.
+import Base from '../../layouts/Base.astro';
+import Pitanja from '../../components/Pitanja.astro';
+import EventZaglavlje from '../../components/EventZaglavlje.astro';
+import { jeJezik, jezikEventa, t, type Kljuc } from '../../lib/i18n';
+import { naziv, nedostajeObavezno, odgovoriIzObrasca, type EventJavno, type Sudionik } from '../../lib/eventi';
+
+const token = Astro.params.token ?? '';
+const ucitaj = async () => {
+  const { data } = await Astro.locals.supabase.rpc('sudionik_po_tokenu', { p_token: token });
+  return data as { sudionik: Sudionik; event: EventJavno } | null;
+};
+
+let podaci = /^[0-9a-f]{64}$/.test(token) ? await ucitaj() : null;
+if (!podaci) return Astro.rewrite('/404');
+
+if (!podaci.sudionik.email_potvrden) await Astro.locals.supabase.rpc('sudionik_potvrdi_email', { p_token: token });
+
+// Jezik: ?lang= ima prednost, inače jezik koji je gost već odabrao.
+const zeljeni = Astro.url.searchParams.has('lang') ? Astro.locals.jezik : jeJezik(podaci.sudionik.jezik) ? podaci.sudionik.jezik : Astro.locals.jezik;
+const jezik = jezikEventa(zeljeni, podaci.event.jezici);
+let poruka: Kljuc | '' = '';
+let spremljeno = false;
+
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const odgovori = odgovoriIzObrasca(f, podaci.event.pitanja);
+  const status = String(f.get('status') ?? '');
+  if (status === 'dolazi' && nedostajeObavezno(odgovori, podaci.event.pitanja)) {
+    poruka = 'greska';
+  } else {
+    const { data: r, error } = await Astro.locals.supabase.rpc('sudionik_odgovor', {
+      p_token: token,
+      p_status: status,
+      p_ime: String(f.get('ime') ?? ''),
+      p_prezime: String(f.get('prezime') ?? ''),
+      p_tvrtka: String(f.get('tvrtka') ?? ''),
+      p_jezik: jezik,
+      p_odgovori: odgovori,
+      p_napomena: String(f.get('napomena') ?? '').slice(0, 1000),
+    });
+    const rez = r as { ok?: boolean; greska?: string } | null;
+    if (error || !rez) {
+      console.error('sudionik_odgovor', error);
+      poruka = 'greska';
+    } else if (rez.greska) {
+      poruka = rez.greska === 'rok' || rez.greska === 'popunjeno' ? rez.greska : 'greska';
+    } else {
+      spremljeno = true;
+      podaci = (await ucitaj()) ?? podaci;
+    }
+  }
+}
+const { sudionik: s, event } = podaci;
+---
+
+<Base title={naziv(event, jezik)} zaGoste jezik={jezik} jezici={event.jezici}>
+  <EventZaglavlje event={event} jezik={jezik} />
+  {spremljeno && <p class="poruka poruka--uspjeh" role="status">{t(jezik, 'spremljeno')}</p>}
+  {poruka && <p class="poruka poruka--greska" role="alert">{t(jezik, poruka)}</p>}
+  {
+    event.rok_prosao ? (
+      <p class="poruka poruka--greska">{t(jezik, 'rok')}</p>
+    ) : (
+      <form method="post" class="karta">
+        <fieldset>
+          <legend>{t(jezik, 'dolazite')}</legend>
+          <label class="izbor"><input type="radio" name="status" value="dolazi" required checked={s.status === 'dolazi'} />{t(jezik, 'dolazim')}</label>
+          <label class="izbor"><input type="radio" name="status" value="ne_dolazi" required checked={s.status === 'ne_dolazi'} />{t(jezik, 'neDolazim')}</label>
+        </fieldset>
+        <label>{t(jezik, 'ime')}<input name="ime" maxlength="100" value={s.ime} autocomplete="given-name" /></label>
+        <label>{t(jezik, 'prezime')}<input name="prezime" maxlength="100" value={s.prezime} autocomplete="family-name" /></label>
+        <label>{t(jezik, 'tvrtka')}<input name="tvrtka" maxlength="200" value={s.tvrtka} autocomplete="organization" /></label>
+        <p class="sitno">{s.email}</p>
+        <Pitanja pitanja={event.pitanja} jezik={jezik} odgovori={s.odgovori} oznaciObavezna={false} />
+        <label>{t(jezik, 'napomena')}<textarea name="napomena" maxlength="1000" rows="3">{s.napomena}</textarea></label>
+        <button type="submit">{t(jezik, 'spremi')}</button>
+      </form>
+    )
+  }
+</Base>

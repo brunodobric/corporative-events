@@ -1,0 +1,41 @@
+---
+import Base from '../layouts/Base.astro';
+import Turnstile from '../components/Turnstile.astro';
+
+// Kamo nakon prijave: samo stranice nadzorne ploče (bez preusmjeravanja na tuđe adrese).
+const daljeRaw = Astro.url.searchParams.get('dalje') ?? '';
+const dalje = /^\/nadzorna(\/[a-z0-9-]+)*(\?[A-Za-z0-9_=&%.-]*)?$/.test(daljeRaw) ? daljeRaw : '/nadzorna';
+
+if (Astro.locals.user) return Astro.redirect(dalje);
+
+let error = '';
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const { error: e } = await Astro.locals.supabase.auth.signInWithPassword({
+    email: String(f.get('email') ?? '').trim(),
+    password: String(f.get('password') ?? ''),
+    options: { captchaToken: String(f.get('cf-turnstile-response') ?? '') || undefined },
+  });
+  if (!e) return Astro.redirect(dalje);
+  error =
+    e.code === 'email_not_confirmed'
+      ? 'E-mail još nije potvrđen. Kliknite poveznicu u e-mailu koji smo vam poslali.'
+      : e.code === 'captcha_failed'
+        ? 'Provjera da niste robot nije uspjela. Pokušajte ponovno.'
+        : e.code === 'invalid_credentials'
+          ? 'Pogrešan e-mail ili lozinka.'
+          : `Prijava nije uspjela (kod: ${e.code ?? 'nepoznat'}).`;
+}
+---
+
+<Base title="Prijava" uski>
+  <h1>Prijava za organizatore</h1>
+  {error && <p class="poruka poruka--greska" role="alert">{error}</p>}
+  <form method="post" class="karta">
+    <label>E-mail<input type="email" name="email" required autocomplete="email" /></label>
+    <label>Lozinka<input type="password" name="password" required autocomplete="current-password" /></label>
+    <Turnstile />
+    <button type="submit">Prijavi se</button>
+  </form>
+  <p>Nemate račun? <a href="/registracija">Napravite ga</a></p>
+</Base>

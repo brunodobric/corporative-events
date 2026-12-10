@@ -1,0 +1,7 @@
+{
+  // Ime Workera je privremeno, dok proizvod nema ime i domenu.
+  "name": "corporative-events",
+  "keep_vars": true,
+  // Vlastita ulazna točka: Astro za stranice, kasnije i cron (src/worker.ts).
+  "main": "./src/worker.ts"
+}

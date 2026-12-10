@@ -1,0 +1,44 @@
+---
+// Dodatna pitanja eventa u obrascu za goste (polja q_<id>).
+import { t, type Jezik } from '../lib/i18n';
+import { tekst, type Pitanje } from '../lib/eventi';
+
+interface Props {
+  pitanja: Pitanje[];
+  jezik: Jezik;
+  odgovori?: Record<string, string>;
+  // Na stranici odgovora obavezna pitanja provjerava server, jer gost koji ne dolazi ne mora odgovoriti.
+  oznaciObavezna?: boolean;
+}
+const { pitanja, jezik, odgovori = {}, oznaciObavezna = true } = Astro.props;
+---
+
+{
+  pitanja.map((p) => {
+    const naslov = tekst(p.pitanje, jezik) + (p.obavezno ? ` (${t(jezik, 'obavezno')})` : '');
+    const ime = `q_${p.id}`;
+    if (p.tip === 'tekst') {
+      return (
+        <label>
+          {naslov}
+          <input name={ime} maxlength="1000" required={oznaciObavezna && p.obavezno} value={odgovori[p.id] ?? ''} />
+        </label>
+      );
+    }
+    const opcije =
+      p.tip === 'da_ne'
+        ? [{ v: 'da', l: t(jezik, 'da') }, { v: 'ne', l: t(jezik, 'ne') }]
+        : (p.opcije ?? []).map((o) => ({ v: tekst(o, 'hr'), l: tekst(o, jezik) }));
+    return (
+      <fieldset>
+        <legend>{naslov}</legend>
+        {opcije.map((o) => (
+          <label class="izbor">
+            <input type="radio" name={ime} value={o.v} required={oznaciObavezna && p.obavezno} checked={odgovori[p.id] === o.v} />
+            {o.l}
+          </label>
+        ))}
+      </fieldset>
+    );
+  })
+}
