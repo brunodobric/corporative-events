@@ -42,7 +42,7 @@ Važne datoteke:
 ## Baza i migracije
 
 - Migracije su u `supabase/migrations/NNN_ime.sql` i **Bruno ih pokreće ručno** u Supabase SQL Editoru. Claude nema pristup bazi. Nikad ne pretpostavljaj da je migracija pokrenuta. Svaka nova migracija se i nadodaje u `supabase/schema.sql`.
-- **Pokrenuto u Supabaseu:** još ništa (001 čeka).
+- **Pokrenuto u Supabaseu:** `001_osnova.sql` (10. 12. 2026.), tajna `worker_tajna` upisana i postavljena u Cloudflareu kao `WORKER_TAJNA`.
 - Sigurnost je u bazi: **RLS** na svim tablicama. Organizator radi izravno nad svojim redovima. Gosti nemaju pristup tablicama: sve ide kroz **SECURITY DEFINER funkcije** (`event_javno`, `event_registracija`, `sudionik_po_tokenu`, `sudionik_potvrdi_email`, `sudionik_odgovor`). `service_role` ključ se u aplikaciji ne koristi.
 - `event_registracija` vraća token gosta, pa je zove samo Worker s tajnom `WORKER_TAJNA` (= `private_settings.worker_tajna`). Token gost dobiva samo e-mailom, a stranica ne otkriva je li e-mail već bio na popisu.
 - **Otključavanje nakon uplate:** gosti vide event tek kad je `eventi.allowed` uključen. Uključuje ga Bruno u Table Editoru kad stigne uplata; okidač `eventi_guard` organizatoru ne dopušta promjenu (provjera se preskače kad nema prijavljenog korisnika). Uređivanje i dodavanje gostiju rade i prije uplate.
