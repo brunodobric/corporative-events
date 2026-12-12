@@ -1,4 +1,6 @@
 import type { Jezik } from './i18n';
+import type { Brend } from './brend';
+import type { Blok } from './blokovi';
 
 // Oblik podataka koje vraćaju funkcije event_javno i sudionik_po_tokenu (migracija 001).
 export type Pitanje = {
@@ -25,6 +27,9 @@ export type EventJavno = {
   rok_prijave: string | null;
   rok_prosao: boolean;
   popunjeno: boolean;
+  brend: Brend | null;
+  // Samo u event_javno (microsite); na stranici gosta ih nema.
+  blokovi?: Blok[];
 };
 
 export type Sudionik = {

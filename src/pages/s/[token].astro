@@ -56,7 +56,7 @@ if (Astro.request.method === 'POST') {
 const { sudionik: s, event } = podaci;
 ---
 
-<Base title={naziv(event, jezik)} zaGoste jezik={jezik} jezici={event.jezici}>
+<Base title={naziv(event, jezik)} zaGoste jezik={jezik} jezici={event.jezici} brend={event.brend}>
   <EventZaglavlje event={event} jezik={jezik} />
   {spremljeno && <p class="poruka poruka--uspjeh" role="status">{t(jezik, 'spremljeno')}</p>}
   {poruka && <p class="poruka poruka--greska" role="alert">{t(jezik, poruka)}</p>}

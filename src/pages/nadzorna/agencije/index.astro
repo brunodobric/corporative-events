@@ -1,0 +1,46 @@
+---
+// Agencije (samo administrator).
+import Base from '../../../layouts/Base.astro';
+
+if (!Astro.locals.admin) return Astro.redirect('/nadzorna');
+const sb = Astro.locals.supabase;
+let error = '';
+
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const { data, error: e } = await sb.from('agencije').insert({ naziv: String(f.get('naziv') ?? '').trim() }).select('id').single();
+  if (!e && data) return Astro.redirect(`/nadzorna/agencije/${data.id}`);
+  error = 'Agencija nije spremljena.';
+}
+
+const { data: agencije } = await sb.from('agencije').select('id, naziv, kontakt_ime, eventi(count)').order('naziv');
+const brojEvenata = (a: { eventi: unknown }) => (a.eventi as { count: number }[] | null)?.[0]?.count ?? 0;
+---
+
+<Base title="Agencije">
+  <h1>Agencije</h1>
+  {
+    agencije && agencije.length > 0 ? (
+      <table>
+        <thead><tr><th>Agencija</th><th>Kontakt</th><th>Eventi</th></tr></thead>
+        <tbody>
+          {agencije.map((a) => (
+            <tr>
+              <td><a href={`/nadzorna/agencije/${a.id}`}>{a.naziv}</a></td>
+              <td>{a.kontakt_ime}</td>
+              <td>{brojEvenata(a)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    ) : (
+      <p>Još nema nijedne agencije.</p>
+    )
+  }
+  {error && <p class="poruka poruka--greska" role="alert">{error}</p>}
+  <form method="post" class="karta">
+    <h2>Nova agencija</h2>
+    <label>Naziv<input name="naziv" required maxlength="200" /></label>
+    <button type="submit">Dodaj</button>
+  </form>
+</Base>

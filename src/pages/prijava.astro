@@ -1,6 +1,9 @@
 ---
+// Prijava. Administrator se prijavljuje lozinkom ili poveznicom; agencije i klijenti poveznicom
+// poslanom na e-mail koji im je dodan u pristupe (bez lozinke).
 import Base from '../layouts/Base.astro';
 import Turnstile from '../components/Turnstile.astro';
+import { procitaj } from '../lib/env';
 
 // Kamo nakon prijave: samo stranice nadzorne ploče (bez preusmjeravanja na tuđe adrese).
 const daljeRaw = Astro.url.searchParams.get('dalje') ?? '';
@@ -8,34 +11,61 @@ const dalje = /^\/nadzorna(\/[a-z0-9-]+)*(\?[A-Za-z0-9_=&%.-]*)?$/.test(daljeRaw
 
 if (Astro.locals.user) return Astro.redirect(dalje);
 
-let error = '';
+let error = Astro.url.searchParams.get('greska') === 'poveznica' ? 'Poveznica za prijavu nije ispravna ili je istekla. Zatražite novu.' : '';
+let poslano = false;
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
-  const { error: e } = await Astro.locals.supabase.auth.signInWithPassword({
-    email: String(f.get('email') ?? '').trim(),
-    password: String(f.get('password') ?? ''),
-    options: { captchaToken: String(f.get('cf-turnstile-response') ?? '') || undefined },
-  });
-  if (!e) return Astro.redirect(dalje);
-  error =
-    e.code === 'email_not_confirmed'
-      ? 'E-mail još nije potvrđen. Kliknite poveznicu u e-mailu koji smo vam poslali.'
-      : e.code === 'captcha_failed'
+  const email = String(f.get('email') ?? '').trim();
+  const captchaToken = String(f.get('cf-turnstile-response') ?? '') || undefined;
+  if (f.get('nacin') === 'poveznica') {
+    const origin = procitaj('SITE_URL') || Astro.url.origin;
+    const { error: e } = await Astro.locals.supabase.auth.signInWithOtp({
+      email,
+      options: { emailRedirectTo: `${origin}/auth/potvrda?dalje=${encodeURIComponent(dalje)}`, captchaToken, shouldCreateUser: true },
+    });
+    if (e) {
+      error = e.code === 'captcha_failed' ? 'Provjera da niste robot nije uspjela. Pokušajte ponovno.' : e.code === 'over_email_send_rate_limit' ? 'Poslano je previše poveznica. Pričekajte minutu i pokušajte ponovno.' : `Poveznica nije poslana (kod: ${e.code ?? 'nepoznat'}).`;
+    } else {
+      poslano = true;
+    }
+  } else {
+    const { error: e } = await Astro.locals.supabase.auth.signInWithPassword({ email, password: String(f.get('password') ?? ''), options: { captchaToken } });
+    if (!e) return Astro.redirect(dalje);
+    error =
+      e.code === 'captcha_failed'
         ? 'Provjera da niste robot nije uspjela. Pokušajte ponovno.'
         : e.code === 'invalid_credentials'
           ? 'Pogrešan e-mail ili lozinka.'
           : `Prijava nije uspjela (kod: ${e.code ?? 'nepoznat'}).`;
+  }
 }
 ---
 
 <Base title="Prijava" uski>
-  <h1>Prijava za organizatore</h1>
+  <h1>Prijava</h1>
   {error && <p class="poruka poruka--greska" role="alert">{error}</p>}
-  <form method="post" class="karta">
-    <label>E-mail<input type="email" name="email" required autocomplete="email" /></label>
-    <label>Lozinka<input type="password" name="password" required autocomplete="current-password" /></label>
-    <Turnstile />
-    <button type="submit">Prijavi se</button>
-  </form>
-  <p>Nemate račun? <a href="/registracija">Napravite ga</a></p>
+  {
+    poslano ? (
+      <p class="poruka poruka--uspjeh" role="status">Poslali smo vam e-mail s poveznicom za prijavu. Otvorite je u ovom pregledniku.</p>
+    ) : (
+      <>
+        <form method="post" class="karta">
+          <input type="hidden" name="nacin" value="poveznica" />
+          <p>Upišite e-mail na koji ste dobili pristup. Poslat ćemo vam poveznicu za prijavu.</p>
+          <label>E-mail<input type="email" name="email" required autocomplete="email" /></label>
+          <Turnstile />
+          <button type="submit">Pošalji poveznicu</button>
+        </form>
+        <details class="karta">
+          <summary>Prijava lozinkom</summary>
+          <form method="post" style="margin-top:1rem">
+            <label>E-mail<input type="email" name="email" required autocomplete="email" /></label>
+            <label>Lozinka<input type="password" name="password" required autocomplete="current-password" /></label>
+            <Turnstile />
+            <button type="submit">Prijavi se</button>
+          </form>
+        </details>
+      </>
+    )
+  }
 </Base>

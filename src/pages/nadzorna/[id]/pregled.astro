@@ -1,0 +1,45 @@
+---
+// Pregled stranice eventa iz nadzorne ploče, i prije objave. Isti prikaz kao /e/<slug>, bez slanja obrasca.
+import Base from '../../../layouts/Base.astro';
+import Microsite from '../../../components/Microsite.astro';
+import { jezikEventa } from '../../../lib/i18n';
+import { naziv, type EventJavno } from '../../../lib/eventi';
+import { ucitajEvent } from '../../../lib/nadzorna';
+import type { Blok } from '../../../lib/blokovi';
+import type { Brend } from '../../../lib/brend';
+
+const sb = Astro.locals.supabase;
+const id = Astro.params.id ?? '';
+const e = await ucitajEvent(sb, id);
+if (!e) return Astro.rewrite('/404');
+
+const [{ data: blokovi }, { data: brend }] = await Promise.all([
+  sb.from('blokovi').select('vrsta, sadrzaj').eq('event_id', id).eq('vidljiv', true).order('redoslijed').order('created_at'),
+  // Brend čita samo administrator (RLS); agencija i klijent vide pregled u neutralnom izgledu.
+  e.brend_id ? sb.from('brendovi').select('naziv, logo_url, boja_primarna, boja_pozadina, boja_tekst, font').eq('id', e.brend_id).maybeSingle() : Promise.resolve({ data: null }),
+]);
+const event: EventJavno = {
+  slug: e.slug,
+  naziv: e.naziv,
+  naziv_en: e.naziv_en,
+  opis: e.opis,
+  opis_en: e.opis_en,
+  jezici: e.jezici,
+  pocetak: e.pocetak,
+  kraj: e.kraj,
+  mjesto: e.mjesto,
+  adresa: e.adresa,
+  pitanja: e.pitanja as EventJavno['pitanja'],
+  registracija_otvorena: e.registracija_otvorena,
+  rok_prijave: e.rok_prijave,
+  rok_prosao: !!e.rok_prijave && new Date(e.rok_prijave) < new Date(),
+  popunjeno: false,
+  brend: (brend as Brend | null) ?? null,
+};
+const jezik = jezikEventa(Astro.locals.jezik, e.jezici);
+---
+
+<Base title={`Pregled · ${naziv(event, jezik)}`} zaGoste jezik={jezik} jezici={event.jezici} brend={event.brend} pregled>
+  <p class="sitno"><a href={`/nadzorna/${id}`}>Natrag u nadzornu ploču</a></p>
+  <Microsite event={event} jezik={jezik} blokovi={(blokovi ?? []) as Blok[]} pregled />
+</Base>

@@ -6,7 +6,9 @@ Ovu datoteku Claude Code učitava sam. Postavljanje je u `README.md`, ovdje su p
 
 Proizvod za organizatore korporativnih evenata: **pozivnice s potvrdom dolaska (RSVP)** i **registracija sudionika**. Ulaznice možda kasnije, ako ih klijenti budu trebali. Ime proizvoda i domena još nisu odabrani (privremeno ime u kodu: varijabla `IME_PROIZVODA`, Worker `corporative-events`).
 
-- **Kupac:** organizatori korporativnih evenata. **Naplata po eventu**, uplatom na račun (ponuda i virman, R1 račun s OIB-om kupca). Kartice (Stripe) zasad nema.
+- **Kupac:** event agencije (white-label) i tvrtke. **Naplata po eventu**, uplatom na račun (ponuda i virman, R1 račun s OIB-om kupca). Kartice (Stripe) zasad nema. Paketi (odluka 12. 12. 2026.): Start 590 € (pozivnica, landing s RSVP-om, osobni linkovi, izvoz), Event 1.490 € (+ microsite s agendom i govornicima, tri e-maila, dashboard s QR check-inom), Event + App 2.990 € (+ PWA, tek na zahtjev).
+- **Tko što radi (odluka 12. 12. 2026.):** evente slaže **administrator** (Bruno), ne agencije same; ovo nije samoposlužni SaaS. Agencija (svi njezini eventi) i klijent (jedan event) dobivaju pristup **samo za pregled** gostiju, odgovora i izvoza. Pristup se daje po e-mailu (tablica `pristupi`), prijava je poveznicom na e-mail bez lozinke.
+- **Adrese:** svi eventi su na jednoj platformi; event je na `/e/<slug>`. Kasnije poddomena ili domena klijenta preko Cloudflare for SaaS (custom hostnames: 100 uključeno, zatim 0,10 USD mjesečno po domeni, provjereno 12. 12. 2026.).
 - **Gosti** se prijavljuju svojim e-mailom, bez lozinke i bez aplikacije: dobiju osobnu poveznicu `/s/<token>` (iz pozivnice ili e-mailom nakon registracije).
 - **Jezici:** hrvatski i engleski za goste (`src/lib/i18n.ts`); organizator po eventu bira nudi li i engleski. Nadzorna ploča je zasad samo na hrvatskom.
 - Vlasnik je Bruno (Hrvatska, Europe/Zagreb), kod piše Claude. **Bruno ne piše kod:** objasni što si napravio u dvije do tri rečenice i što on mora učiniti (npr. pokrenuti migraciju). Ne nagađaj o stvarima koje ne možeš provjeriti, reci to.
@@ -35,17 +37,21 @@ npm run build
 
 Važne datoteke:
 - `src/middleware.ts`: Supabase klijent po zahtjevu (httpOnly kolačići), jezik (`?lang=`, kolačić `ce_jezik`, Accept-Language), zaštita `/nadzorna`, CSP i sigurnosna zaglavlja, noindex.
-- `src/pages/e/[slug].astro`: javna registracija na event. `src/pages/s/[token].astro`: osobna poveznica gosta (odgovor, promjena prijave).
-- `src/pages/nadzorna/`: popis evenata, novi event, gosti eventa i dodavanje na popis.
+- `src/pages/e/[slug].astro`: microsite eventa (`components/Microsite.astro`, blokovi redom) s registracijom. `src/pages/s/[token].astro`: osobna poveznica gosta (odgovor, promjena prijave). Obje stranice nose brend eventa (`lib/brend.ts`: CSS varijable `--boja`, `--pozadina`, `--tekst`, `--font`, logo u zaglavlju).
+- `src/pages/nadzorna/`: eventi (`index`), agencije s brendovima i pristupima (`agencije/`), event: gosti, filtri, izvoz CSV i pristup klijenta (`[id].astro`, `[id]/izvoz.csv.ts`), postavke i objava (`[id]/postavke`), uređivač blokova (`[id]/microsite`), pregled stranice i prije objave (`[id]/pregled`). Uloga je u `locals.admin` (RPC `je_admin`, middleware).
+- `src/pages/prijava.astro` i `src/pages/auth/potvrda.ts`: prijava poveznicom (`signInWithOtp`, povratak s `code` ili `token_hash`) ili lozinkom. Javne registracije računa nema.
+- Blokovi: `lib/blokovi.ts` (vrste `naslovna`, `tekst`, `detalji`, `registracija`; tekstovi `{hr, en}`). Nova vrsta bloka: stavka u `VRSTE` i `POLJA`, prikaz u `Microsite.astro` i proširenje provjere u bazi.
 - `src/lib/mail.ts`: Resend bez biblioteke. `src/lib/turnstile.ts`: zaštita od botova.
 
 ## Baza i migracije
 
 - Migracije su u `supabase/migrations/NNN_ime.sql` i **Bruno ih pokreće ručno** u Supabase SQL Editoru. Claude nema pristup bazi. Nikad ne pretpostavljaj da je migracija pokrenuta. Svaka nova migracija se i nadodaje u `supabase/schema.sql`.
-- **Pokrenuto u Supabaseu:** `001_osnova.sql` (10. 12. 2026.), tajna `worker_tajna` upisana i postavljena u Cloudflareu kao `WORKER_TAJNA`.
+- **Pokrenuto u Supabaseu:** `001_osnova.sql` (10. 12. 2026.), tajna `worker_tajna` upisana i postavljena u Cloudflareu kao `WORKER_TAJNA`. `002_agencije_brend_blokovi.sql` čeka.
+- **Uloge (migracija 002):** `administratori` (upisuje se ručno, funkcija `je_admin()`) uređuju sve. `pristupi` (e-mail + agencija ili event, `vidi_event()`, `vidi_agenciju()`) daju samo čitanje evenata, gostiju i blokova. Stupac `sudionici.token` nije čitljiv preko API-ja nikome (dozvole po stupcima), pa u upitima nad `sudionici` uvijek navedi stupce, ne `*`.
 - Sigurnost je u bazi: **RLS** na svim tablicama. Organizator radi izravno nad svojim redovima. Gosti nemaju pristup tablicama: sve ide kroz **SECURITY DEFINER funkcije** (`event_javno`, `event_registracija`, `sudionik_po_tokenu`, `sudionik_potvrdi_email`, `sudionik_odgovor`). `service_role` ključ se u aplikaciji ne koristi.
+- Tablica `organizatori` iz 001 obrisana je u 002; podaci za račun su u `agencije`.
 - `event_registracija` vraća token gosta, pa je zove samo Worker s tajnom `WORKER_TAJNA` (= `private_settings.worker_tajna`). Token gost dobiva samo e-mailom, a stranica ne otkriva je li e-mail već bio na popisu.
-- **Otključavanje nakon uplate:** gosti vide event tek kad je `eventi.allowed` uključen. Uključuje ga Bruno u Table Editoru kad stigne uplata; okidač `eventi_guard` organizatoru ne dopušta promjenu (provjera se preskače kad nema prijavljenog korisnika). Uređivanje i dodavanje gostiju rade i prije uplate.
+- **Objava nakon uplate:** gosti vide event tek kad je `eventi.allowed` uključen. Bruno ga uključuje u Postavkama eventa (kvačica „Objavljen“); okidač `eventi_guard` dopušta promjenu samo administratoru ili bez prijave (SQL Editor). Uređivanje i dodavanje gostiju rade i prije objave, a pregled stranice je pod `/nadzorna/<id>/pregled`.
 - Kapacitet i rok prijave provjeravaju se u bazi, uz zaključavanje reda eventa.
 - Nove funkcije: `set search_path = ''`, `revoke all ... from public, anon, authenticated` pa `grant` samo potrebnima. Nakon `drop function` ponovno dodijeli `grant` i pošalji `notify pgrst, 'reload schema'`.
 - Migracije se mogu provjeriti na lokalnom Postgresu (uloge `anon`, `authenticated`, shema `auth` s `users` i `uid()`), bez pravog Supabasea.
@@ -54,17 +60,21 @@ Važne datoteke:
 
 Cloudflare (Worker → Variables and Secrets): `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `WORKER_TAJNA`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `RESEND_API_KEY`, `MAIL_FROM`, `SITE_URL` (kad bude domene), `IME_PROIZVODA`. `wrangler.jsonc` ima `keep_vars: true`. Ključ `service_role` i lozinka baze ne idu u repozitorij ni u chat.
 
+## Supabase Auth
+
+Prijava poveznicom treba u Authentication → URL Configuration: Site URL (adresa Workera, kasnije domena) i Redirect URLs s `<adresa>/auth/potvrda**`. Supabase zadano šalje mailove sa svog servera uz nisko ograničenje po satu; za stvarnu upotrebu postaviti vlastiti SMTP (Resend).
+
 ## SEO
 
 Dok nema `SITE_URL`, sve stranice imaju noindex, a `robots.txt` zabranjuje sve. Stranice za goste (`/e/`, `/s/`) i nadzorna ploča ostaju noindex i poslije. Sitemap, llms.txt, JSON-LD i OG slike dolaze s imenom i domenom.
 
 ## Stanje (prosinac 2026.)
 
-Gotovo: kostur (Astro, Worker, middleware, prijava i registracija organizatora), migracija 001 (organizatori, eventi, sudionici, funkcije za goste), stranica registracije i stranica odgovora gosta na HR i EN, osnovna nadzorna ploča.
+Gotovo: kostur (Astro, Worker, middleware), migracija 001 (eventi, sudionici, funkcije za goste), migracija 002 (administrator, agencije, brendovi, pristupi, blokovi), microsite od blokova u brendu klijenta na HR i EN, stranica odgovora gosta, nadzorna ploča (agencije, brendovi, pristupi, postavke i objava eventa, uređivač blokova, pregled, gosti s filtrima, izvoz CSV), prijava poveznicom. Provjereno lokalno (Postgres + PostgREST + lažni auth, Playwright), ne na pravom Supabaseu.
 
-**Sljedeće:**
-1. Uređivanje eventa (opis, mjesto, kraj, kapacitet, rok, registracija, pitanja, engleski tekstovi).
-2. Slanje pozivnica e-poštom (Resend, domena za slanje), uvoz popisa gostiju (CSV), izvoz odgovora.
-3. Podaci tvrtke organizatora (`organizatori`) i ponuda za uplatu, R1 račun.
-4. Ime, domena i vizualni identitet.
-5. Ulaznice (QR na ulazu), ako ih klijenti budu trebali.
+**Sljedeće (redoslijed dogovoren 12. 12. 2026.):**
+1. E-mail: pozivnice popisu gostiju s osobnim linkom, podsjetnik i follow-up (Resend, cron, zapis poslanih), domena za slanje.
+2. Uvoz popisa gostiju (CSV/Excel), dodatna pitanja u uređivaču.
+3. Blokovi za paket Event: agenda, govornici, FAQ, galerija; učitavanje slika (Storage ili R2). QR check-in.
+4. Domena klijenta (Cloudflare for SaaS), ime, domena i vizualni identitet platforme.
+5. PWA, tek na zahtjev klijenta.

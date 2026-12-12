@@ -1,0 +1,26 @@
+---
+// Polja brenda (novi ili postojeći). Boje su #rrggbb, logo je https adresa slike.
+import { FONTOVI, type Brend } from '../lib/brend';
+
+interface Props {
+  brend?: (Partial<Brend> & { id?: string }) | null;
+}
+const b = Astro.props.brend ?? {};
+---
+
+{b.id && <input type="hidden" name="brend_id" value={b.id} />}
+<div class="redak">
+  <label>Naziv brenda<input name="naziv" required maxlength="200" value={b.naziv ?? ''} placeholder="npr. ime klijenta" /></label>
+  <label>Logo (https adresa slike)<input name="logo_url" type="url" maxlength="1000" pattern="https://.*" value={b.logo_url ?? ''} /></label>
+</div>
+<div class="redak">
+  <label>Glavna boja<input type="color" name="boja_primarna" value={b.boja_primarna ?? '#1f3a5f'} /></label>
+  <label>Pozadina<input type="color" name="boja_pozadina" value={b.boja_pozadina ?? '#f6f7f9'} /></label>
+  <label>Tekst<input type="color" name="boja_tekst" value={b.boja_tekst ?? '#1a1d21'} /></label>
+  <label>
+    Font
+    <select name="font">
+      {Object.entries(FONTOVI).map(([k, v]) => <option value={k} selected={b.font === k}>{v.naziv}</option>)}
+    </select>
+  </label>
+</div>

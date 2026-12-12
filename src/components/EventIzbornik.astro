@@ -1,0 +1,26 @@
+---
+// Kartice jednog eventa u nadzornoj ploči. Agencija i klijent vide samo Goste i Pregled stranice.
+interface Props {
+  id: string;
+  naziv: string;
+}
+const { id, naziv } = Astro.props;
+const admin = Astro.locals.admin;
+const path = Astro.url.pathname;
+const kartice = [
+  { href: `/nadzorna/${id}`, label: 'Gosti' },
+  ...(admin
+    ? [
+        { href: `/nadzorna/${id}/postavke`, label: 'Postavke' },
+        { href: `/nadzorna/${id}/microsite`, label: 'Stranica eventa' },
+      ]
+    : []),
+  { href: `/nadzorna/${id}/pregled`, label: 'Pregled stranice' },
+];
+---
+
+<p><a href="/nadzorna">Svi eventi</a></p>
+<h1>{naziv}</h1>
+<nav class="izbornik jezici" style="font-size:1rem;gap:1rem;margin-bottom:1rem">
+  {kartice.map((k) => <a href={k.href} aria-current={path === k.href ? 'page' : undefined}>{k.label}</a>)}
+</nav>

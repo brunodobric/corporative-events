@@ -4,9 +4,11 @@ import { procitaj, supabaseUrl } from './lib/env';
 import { jezikZahtjeva, KOLACIC_JEZIK } from './lib/i18n';
 
 // Stranice za goste: bez provjere prijave i nikad u tražilicama (imena, e-mailovi).
+// /auth/ (povratak s poveznice za prijavu) također ne treba prijavu.
 //   /e/<slug>   javna registracija na event
 //   /s/<token>  osobna poveznica gosta (odgovor, promjena prijave)
 const ZA_GOSTE = /^\/(e|s)\//;
+const BEZ_PRIJAVE = /^\/auth\//;
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const SUPABASE_URL = supabaseUrl();
@@ -38,6 +40,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   context.locals.supabase = supabase;
   context.locals.user = null;
+  context.locals.admin = false;
 
   const path = context.url.pathname;
   const zaGoste = ZA_GOSTE.test(path);
@@ -49,9 +52,13 @@ export const onRequest = defineMiddleware(async (context, next) => {
     context.cookies.set(KOLACIC_JEZIK, jezik, { path: '/', maxAge: 365 * 86400, secure: true, sameSite: 'lax' });
   }
 
-  if (!zaGoste) {
+  if (!zaGoste && !BEZ_PRIJAVE.test(path)) {
     const { data } = await supabase.auth.getUser();
     context.locals.user = data.user ?? null;
+    if (context.locals.user && path.startsWith('/nadzorna')) {
+      const { data: admin } = await supabase.rpc('je_admin');
+      context.locals.admin = admin === true;
+    }
   }
 
   if (path.startsWith('/nadzorna') && !context.locals.user) {
@@ -73,7 +80,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
     'frame-src https://challenges.cloudflare.com',
     "connect-src 'self' https://challenges.cloudflare.com",
     "style-src 'self' 'unsafe-inline'",
-    `img-src 'self' data: blob: ${SUPABASE_URL}`,
+    // Logo i slike brenda mogu biti na bilo kojoj https adresi (CDN klijenta, Supabase Storage).
+    "img-src 'self' data: blob: https:",
   ].join('; ');
   res.headers.set('Content-Security-Policy', csp);
   res.headers.set('X-Content-Type-Options', 'nosniff');
