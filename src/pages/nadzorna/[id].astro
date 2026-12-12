@@ -49,17 +49,20 @@ if (Astro.request.method === 'POST' && admin) {
 // Filtri popisa: ?status=dolazi|ne_dolazi|ceka i ?q= (ime, prezime, e-mail, tvrtka).
 const status = Astro.url.searchParams.get('status') ?? '';
 const q = (Astro.url.searchParams.get('q') ?? '').trim().slice(0, 100);
-let upit = sb.from('sudionici').select('email, ime, prezime, tvrtka, izvor, status, odgovoreno_at').eq('event_id', id).order('created_at');
+let upit = sb.from('sudionici').select('id, email, ime, prezime, tvrtka, izvor, status, odgovoreno_at').eq('event_id', id).order('created_at');
 if (status in STATUS) upit = upit.eq('status', status);
 if (q) {
   const uzorak = `%${q.replace(/[%_,().]/g, ' ')}%`;
   upit = upit.or(`ime.ilike.${uzorak},prezime.ilike.${uzorak},email.ilike.${uzorak},tvrtka.ilike.${uzorak}`);
 }
-const [{ data: sudionici }, { data: svi }, { data: pristupi }] = await Promise.all([
+const [{ data: sudionici }, { data: svi }, { data: pristupi }, { data: pozivnice }] = await Promise.all([
   upit,
   sb.from('sudionici').select('status').eq('event_id', id),
   admin ? sb.from('pristupi').select('id, email, ime').eq('event_id', id).order('created_at') : Promise.resolve({ data: [] as { id: string; email: string; ime: string }[] }),
+  // Prije migracije 003 tablica ne postoji, pa stupac ostaje prazan.
+  sb.from('mailovi').select('sudionik_id, greska').eq('event_id', id).eq('vrsta', 'pozivnica'),
 ]);
+const pozivnica = new Map((pozivnice ?? []).map((m) => [m.sudionik_id as string, m.greska as string]));
 const broj = (s: string) => (svi ?? []).filter((x) => x.status === s).length;
 const izvoz = `/nadzorna/${id}/izvoz.csv${Astro.url.search}`;
 ---
@@ -94,13 +97,14 @@ const izvoz = `/nadzorna/${id}/izvoz.csv${Astro.url.search}`;
   {
     sudionici && sudionici.length > 0 ? (
       <table>
-        <thead><tr><th>Gost</th><th>E-mail</th><th>Stanje</th></tr></thead>
+        <thead><tr><th>Gost</th><th>E-mail</th><th>Stanje</th><th>Pozivnica</th></tr></thead>
         <tbody>
           {sudionici.map((s) => (
             <tr>
               <td>{[s.ime, s.prezime].filter(Boolean).join(' ')}{s.tvrtka && <span class="sitno"> · {s.tvrtka}</span>}</td>
               <td>{s.email}</td>
               <td>{STATUS[s.status] ?? s.status}{s.izvor === 'registracija' && <span class="sitno"> (registracija)</span>}</td>
+              <td class="sitno">{s.izvor === 'registracija' ? '' : !pozivnica.has(s.id) ? 'nije poslana' : pozivnica.get(s.id) ? <span title={pozivnica.get(s.id)}>greška</span> : 'poslana'}</td>
             </tr>
           ))}
         </tbody>

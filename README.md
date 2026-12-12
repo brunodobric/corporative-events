@@ -7,7 +7,8 @@ Pozivnice, potvrda dolaska i registracija sudionika za korporativne evente. Astr
 1. **Supabase:** u SQL Editoru pokrenuti migracije iz `supabase/migrations/` redom (naredbe za tajnu Workera i administratora su na dnu 001 i 002).
    U Authentication → URL Configuration postaviti Site URL (adresa Workera, kasnije domena) i u Redirect URLs dodati `<adresa>/auth/potvrda**`.
 2. **Cloudflare Workers:** spojiti repozitorij (Workers Builds, naredba `npm run build`, deploy `npx wrangler deploy`) i postaviti varijable iz `CLAUDE.md` (Okruženja i tajne).
-3. **Lokalno:** datoteka `.dev.vars` s `SUPABASE_URL`, `SUPABASE_ANON_KEY` i `WORKER_TAJNA`, pa `npm install` i `npm run dev`.
+3. **Resend:** u Resendu dodati i potvrditi domenu za slanje (poddomena `event.`, DNS zapisi koje Resend pokaže), zatim u Cloudflareu postaviti `RESEND_API_KEY` (tajna) i `MAIL_FROM`.
+4. **Lokalno:** datoteka `.dev.vars` s `SUPABASE_URL`, `SUPABASE_ANON_KEY` i `WORKER_TAJNA`, pa `npm install` i `npm run dev`.
 
 ## Adrese
 

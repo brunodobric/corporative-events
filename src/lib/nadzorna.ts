@@ -26,6 +26,11 @@ export type EventRed = {
   allowed: boolean;
   agencija_id: string | null;
   brend_id: string | null;
+  // Od migracije 003 (prije nje undefined).
+  mail_tekstovi?: Record<string, { naslov?: Record<string, string>; uvod?: Record<string, string> }>;
+  podsjetnik_at?: string | null;
+  follow_up_at?: string | null;
+  odgovor_na?: string;
 };
 
 export const STATUS: Record<string, string> = { ceka: 'Čeka odgovor', dolazi: 'Dolazi', ne_dolazi: 'Ne dolazi' };
