@@ -46,7 +46,7 @@ Važne datoteke:
 ## Baza i migracije
 
 - Migracije su u `supabase/migrations/NNN_ime.sql` i **Bruno ih pokreće ručno** u Supabase SQL Editoru. Claude nema pristup bazi. Nikad ne pretpostavljaj da je migracija pokrenuta. Svaka nova migracija se i nadodaje u `supabase/schema.sql`.
-- **Pokrenuto u Supabaseu:** `001_osnova.sql` (10. 12. 2026.), tajna `worker_tajna` upisana i postavljena u Cloudflareu kao `WORKER_TAJNA`. `002_agencije_brend_blokovi.sql` čeka.
+- **Pokrenuto u Supabaseu:** `001_osnova.sql` (10. 12. 2026.), tajna `worker_tajna` upisana i postavljena u Cloudflareu kao `WORKER_TAJNA`. `002_agencije_brend_blokovi.sql` (12. 12. 2026.), Bruno upisan kao administrator (račun napravljen u Supabaseu, prijava lozinkom).
 - **Uloge (migracija 002):** `administratori` (upisuje se ručno, funkcija `je_admin()`) uređuju sve. `pristupi` (e-mail + agencija ili event, `vidi_event()`, `vidi_agenciju()`) daju samo čitanje evenata, gostiju i blokova. Stupac `sudionici.token` nije čitljiv preko API-ja nikome (dozvole po stupcima), pa u upitima nad `sudionici` uvijek navedi stupce, ne `*`.
 - Sigurnost je u bazi: **RLS** na svim tablicama. Organizator radi izravno nad svojim redovima. Gosti nemaju pristup tablicama: sve ide kroz **SECURITY DEFINER funkcije** (`event_javno`, `event_registracija`, `sudionik_po_tokenu`, `sudionik_potvrdi_email`, `sudionik_odgovor`). `service_role` ključ se u aplikaciji ne koristi.
 - Tablica `organizatori` iz 001 obrisana je u 002; podaci za račun su u `agencije`.
