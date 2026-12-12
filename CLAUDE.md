@@ -41,12 +41,13 @@ Važne datoteke:
 - `src/pages/nadzorna/`: eventi (`index`), agencije s brendovima i pristupima (`agencije/`), event: gosti, filtri, izvoz CSV i pristup klijenta (`[id].astro`, `[id]/izvoz.csv.ts`), postavke i objava (`[id]/postavke`), uređivač blokova (`[id]/microsite`), pregled stranice i prije objave (`[id]/pregled`). Uloga je u `locals.admin` (RPC `je_admin`, middleware).
 - `src/pages/prijava.astro` i `src/pages/auth/potvrda.ts`: prijava poveznicom (`signInWithOtp`, povratak s `code` ili `token_hash`) ili lozinkom. Javne registracije računa nema.
 - Blokovi: `lib/blokovi.ts` (vrste `naslovna`, `tekst`, `detalji`, `registracija`; tekstovi `{hr, en}`). Nova vrsta bloka: stavka u `VRSTE` i `POLJA`, prikaz u `Microsite.astro` i proširenje provjere u bazi.
-- `src/lib/mail.ts`: Resend bez biblioteke. `src/lib/turnstile.ts`: zaštita od botova.
+- `src/lib/mail.ts`: Resend bez biblioteke (pojedinačno i skupno do 100 po pozivu, Idempotency-Key). `src/lib/turnstile.ts`: zaštita od botova.
+- **E-mailovi gostima (migracija 003, `src/lib/mailovi.ts`, stranica `[id]/mailovi`):** pozivnica (gosti s popisa), podsjetnik (status `ceka`) i follow-up (status `dolazi`), svaki gostu najviše jednom (tablica `mailovi`, neuspjeli se ponavljaju). Mail nosi brend eventa i osobnu poveznicu `/s/<token>`; tokene daje samo `mail_primatelji` s tajnom. Tekstovi po eventu u `eventi.mail_tekstovi` (`{ime}`, `{event}`), Reply-To `eventi.odgovor_na`. Podsjetnik i follow-up zakazuju se (`podsjetnik_at`, `follow_up_at`), a šalje ih cron u `src/worker.ts` (`5 * * * *`, `mail_zakazani`, prozor 7 dana). Slanje gostima samo za objavljen event; proba ide administratoru. Poveznice u mailu: `SITE_URL`, inače `ADRESA_WORKERA` (u `wrangler.jsonc`). Potvrda registracije koristi isti predložak (`registracija`).
 
 ## Baza i migracije
 
 - Migracije su u `supabase/migrations/NNN_ime.sql` i **Bruno ih pokreće ručno** u Supabase SQL Editoru. Claude nema pristup bazi. Nikad ne pretpostavljaj da je migracija pokrenuta. Svaka nova migracija se i nadodaje u `supabase/schema.sql`.
-- **Pokrenuto u Supabaseu:** `001_osnova.sql` (10. 12. 2026.), tajna `worker_tajna` upisana i postavljena u Cloudflareu kao `WORKER_TAJNA`. `002_agencije_brend_blokovi.sql` (12. 12. 2026.), Bruno upisan kao administrator (račun napravljen u Supabaseu, prijava lozinkom).
+- **Pokrenuto u Supabaseu:** `001_osnova.sql` (10. 12. 2026.), tajna `worker_tajna` upisana i postavljena u Cloudflareu kao `WORKER_TAJNA`. `002_agencije_brend_blokovi.sql` (12. 12. 2026.), Bruno upisan kao administrator (račun napravljen u Supabaseu, prijava lozinkom). `003_mailovi.sql` čeka da je Bruno pokrene.
 - **Uloge (migracija 002):** `administratori` (upisuje se ručno, funkcija `je_admin()`) uređuju sve. `pristupi` (e-mail + agencija ili event, `vidi_event()`, `vidi_agenciju()`) daju samo čitanje evenata, gostiju i blokova. Stupac `sudionici.token` nije čitljiv preko API-ja nikome (dozvole po stupcima), pa u upitima nad `sudionici` uvijek navedi stupce, ne `*`.
 - Sigurnost je u bazi: **RLS** na svim tablicama. Organizator radi izravno nad svojim redovima. Gosti nemaju pristup tablicama: sve ide kroz **SECURITY DEFINER funkcije** (`event_javno`, `event_registracija`, `sudionik_po_tokenu`, `sudionik_potvrdi_email`, `sudionik_odgovor`). `service_role` ključ se u aplikaciji ne koristi.
 - Tablica `organizatori` iz 001 obrisana je u 002; podaci za račun su u `agencije`.
@@ -58,7 +59,7 @@ Važne datoteke:
 
 ## Okruženja i tajne
 
-Cloudflare (Worker → Variables and Secrets): `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `WORKER_TAJNA`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `RESEND_API_KEY`, `MAIL_FROM`, `SITE_URL` (kad bude domene), `IME_PROIZVODA`. `wrangler.jsonc` ima `keep_vars: true`. Ključ `service_role` i lozinka baze ne idu u repozitorij ni u chat.
+Cloudflare (Worker → Variables and Secrets): `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `WORKER_TAJNA`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `RESEND_API_KEY`, `MAIL_FROM` (adresa na poddomeni `event.` potvrđenoj u Resendu, npr. `Pozivnice <pozivnice@event.domena.hr>`; ime pošiljatelja u mailu gostima je naziv brenda), `SITE_URL` (kad bude domene), `IME_PROIZVODA`. `wrangler.jsonc` ima `keep_vars: true`. Ključ `service_role` i lozinka baze ne idu u repozitorij ni u chat.
 
 ## Supabase Auth
 
@@ -70,10 +71,10 @@ Dok nema `SITE_URL`, sve stranice imaju noindex, a `robots.txt` zabranjuje sve. 
 
 ## Stanje (prosinac 2026.)
 
-Gotovo: kostur (Astro, Worker, middleware), migracija 001 (eventi, sudionici, funkcije za goste), migracija 002 (administrator, agencije, brendovi, pristupi, blokovi), microsite od blokova u brendu klijenta na HR i EN, stranica odgovora gosta, nadzorna ploča (agencije, brendovi, pristupi, postavke i objava eventa, uređivač blokova, pregled, gosti s filtrima, izvoz CSV), prijava poveznicom. Provjereno lokalno (Postgres + PostgREST + lažni auth, Playwright), ne na pravom Supabaseu.
+Gotovo: kostur (Astro, Worker, middleware), migracija 001 (eventi, sudionici, funkcije za goste), migracija 002 (administrator, agencije, brendovi, pristupi, blokovi), microsite od blokova u brendu klijenta na HR i EN, stranica odgovora gosta, nadzorna ploča (agencije, brendovi, pristupi, postavke i objava eventa, uređivač blokova, pregled, gosti s filtrima, izvoz CSV), prijava poveznicom, e-mailovi gostima (pozivnica, podsjetnik, follow-up, cron, zapis poslanih; migracija 003). Provjereno lokalno (Postgres + PostgREST + lažni auth, Playwright), ne na pravom Supabaseu.
 
 **Sljedeće (redoslijed dogovoren 12. 12. 2026.):**
-1. E-mail: pozivnice popisu gostiju s osobnim linkom, podsjetnik i follow-up (Resend, cron, zapis poslanih), domena za slanje.
+1. E-mail: napravljeno, čeka migraciju 003 i domenu za slanje u Resendu.
 2. Uvoz popisa gostiju (CSV/Excel), dodatna pitanja u uređivaču.
 3. Blokovi za paket Event: agenda, govornici, FAQ, galerija; učitavanje slika (Storage ili R2). QR check-in.
 4. Domena klijenta (Cloudflare for SaaS), ime, domena i vizualni identitet platforme.

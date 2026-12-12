@@ -7,7 +7,8 @@ import { jezikEventa, type Kljuc } from '../../lib/i18n';
 import { naziv, nedostajeObavezno, odgovoriIzObrasca, type EventJavno } from '../../lib/eventi';
 import { procitaj } from '../../lib/env';
 import { verifyTurnstile } from '../../lib/turnstile';
-import { mailPoveznica, posaljiMail } from '../../lib/mail';
+import { posaljiMail } from '../../lib/mail';
+import { javnaAdresa, sastaviMail } from '../../lib/mailovi';
 
 const slug = Astro.params.slug ?? '';
 const { data } = await Astro.locals.supabase.rpc('event_javno', { p_slug: slug });
@@ -45,10 +46,15 @@ if (Astro.request.method === 'POST' && otvoreno) {
     } else if (rez.greska) {
       poruka = rez.greska === 'rok' || rez.greska === 'popunjeno' || rez.greska === 'zatvoreno' ? rez.greska : 'greska';
     } else if (rez.token) {
-      const jezikMaila = rez.jezik ?? jezik;
-      const origin = procitaj('SITE_URL') || Astro.url.origin;
-      const mail = mailPoveznica(jezikMaila, naziv(event, jezikMaila), `${origin}/s/${rez.token}`);
-      await posaljiMail({ to: String(f.get('email') ?? '').trim(), ...mail, kljuc: `reg-${rez.token}-${new Date().toISOString().slice(0, 13)}` });
+      const mail = sastaviMail({
+        vrsta: 'registracija',
+        event,
+        jezik: rez.jezik ?? jezik,
+        ime: String(f.get('ime') ?? ''),
+        email: String(f.get('email') ?? '').trim(),
+        poveznica: `${javnaAdresa(Astro.url)}/s/${rez.token}`,
+      });
+      await posaljiMail({ ...mail, kljuc: `reg-${rez.token}-${new Date().toISOString().slice(0, 13)}` });
       // Ista poruka i kad je e-mail već bio na popisu, da stranica ne otkriva tko je prijavljen.
       uspjeh = true;
     }

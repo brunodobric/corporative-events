@@ -1,0 +1,159 @@
+---
+// E-mailovi gostima (samo administrator): pozivnica, podsjetnik i follow-up, tekstovi i proba.
+import Base from '../../../layouts/Base.astro';
+import EventIzbornik from '../../../components/EventIzbornik.astro';
+import { ucitajEvent } from '../../../lib/nadzorna';
+import { izLokalnog, uLokalno } from '../../../lib/vrijeme';
+import { mailPostavljen, posaljiMail } from '../../../lib/mail';
+import { KOME, VRSTE_MAILA, ZADANO, jeVrstaMaila, javnaAdresa, posaljiVrstu, sastaviMail, type MailEvent, type MailTekstovi, type VrstaMaila } from '../../../lib/mailovi';
+import { procitaj } from '../../../lib/env';
+import type { Jezik } from '../../../lib/i18n';
+
+if (!Astro.locals.admin) return Astro.redirect(`/nadzorna/${Astro.params.id}`);
+const sb = Astro.locals.supabase;
+const id = Astro.params.id ?? '';
+let event = await ucitajEvent(sb, id);
+if (!event) return Astro.rewrite('/404');
+
+const migracija = event.mail_tekstovi !== undefined;
+const vrste = Object.keys(VRSTE_MAILA) as VrstaMaila[];
+const jezici: Jezik[] = event.jezici.includes('en') ? ['hr', 'en'] : ['hr'];
+const adresa = javnaAdresa(Astro.url);
+
+let error = '';
+let info = '';
+if (Astro.request.method === 'POST' && migracija) {
+  const f = await Astro.request.formData();
+  const radnja = String(f.get('radnja') ?? '');
+  const vrsta = f.get('vrsta');
+  const tx = (k: string, max = 300) => String(f.get(k) ?? '').trim().slice(0, max);
+
+  if (radnja === 'posalji' && jeVrstaMaila(vrsta)) {
+    const r = await posaljiVrstu(sb, id, vrsta, adresa);
+    if (r.poruka && !r.poslano) error = r.poruka;
+    else if (!r.poslano && !r.greske) info = 'Nema novih primatelja: svi kojima ovaj mail ide već su ga dobili.';
+    else {
+      info = `Poslano: ${r.poslano}.`;
+      if (r.greske) error = `Nije poslano: ${r.greske}. ${r.poruka ?? ''}`;
+    }
+  } else if (radnja === 'proba' && jeVrstaMaila(vrsta)) {
+    const email = Astro.locals.user?.email ?? '';
+    const { data } = await sb.rpc('mail_event', { p_tajna: procitaj('WORKER_TAJNA'), p_event_id: id });
+    if (!data) error = 'Podaci eventa nisu učitani (provjerite WORKER_TAJNA).';
+    else if (!mailPostavljen()) error = 'Resend nije postavljen (RESEND_API_KEY, MAIL_FROM), pa proba nije poslana.';
+    else {
+      const jezik: Jezik = tx('jezik', 2) === 'en' ? 'en' : 'hr';
+      const m = sastaviMail({ vrsta, event: data as MailEvent, jezik, ime: 'Ana', email, poveznica: `${adresa}/e/${event.slug}` });
+      const ok = await posaljiMail({ ...m, subject: `[Proba] ${m.subject}` });
+      if (ok) info = `Proba je poslana na ${email}. Gumb u probi vodi na stranicu eventa, gosti dobivaju osobnu poveznicu.`;
+      else error = 'Proba nije poslana. Provjerite Resend (ključ, potvrđenu domenu i MAIL_FROM).';
+    }
+  } else if (radnja === 'raspored') {
+    const { error: e } = await sb
+      .from('eventi')
+      .update({ podsjetnik_at: izLokalnog(f.get('podsjetnik_at')), follow_up_at: izLokalnog(f.get('follow_up_at')), odgovor_na: tx('odgovor_na', 254) })
+      .eq('id', id);
+    error = e ? (e.code === '23514' ? 'Adresa za odgovore nije ispravna.' : 'Nije spremljeno.') : '';
+    info = e ? '' : 'Spremljeno.';
+  } else if (radnja === 'tekstovi') {
+    const tekstovi: MailTekstovi = {};
+    for (const v of vrste) {
+      const naslov: Partial<Record<Jezik, string>> = {};
+      const uvod: Partial<Record<Jezik, string>> = {};
+      for (const j of jezici) {
+        if (tx(`naslov_${v}_${j}`, 200)) naslov[j] = tx(`naslov_${v}_${j}`, 200);
+        if (tx(`uvod_${v}_${j}`, 2000)) uvod[j] = tx(`uvod_${v}_${j}`, 2000);
+      }
+      tekstovi[v] = { naslov, uvod };
+    }
+    const { error: e } = await sb.from('eventi').update({ mail_tekstovi: tekstovi }).eq('id', id);
+    error = e ? 'Tekstovi nisu spremljeni.' : '';
+    info = e ? '' : 'Tekstovi su spremljeni.';
+  }
+  event = (await ucitajEvent(sb, id)) ?? event;
+}
+
+// Brojke po vrsti: poslano i neuspjelo.
+const { data: zapisi } = migracija ? await sb.from('mailovi').select('vrsta, greska').eq('event_id', id) : { data: [] };
+const brojke = (v: VrstaMaila) => {
+  const z = (zapisi ?? []).filter((m) => m.vrsta === v);
+  return { poslano: z.filter((m) => !m.greska).length, greske: z.filter((m) => m.greska).length };
+};
+const tekst = (v: VrstaMaila, polje: 'naslov' | 'uvod', j: Jezik) => event.mail_tekstovi?.[v]?.[polje]?.[j] ?? '';
+const JEZIK = { hr: 'hrvatski', en: 'engleski' };
+const ADMIN_EMAIL = Astro.locals.user?.email ?? '';
+---
+
+<Base title={`E-mailovi · ${event.naziv}`}>
+  <EventIzbornik id={id} naziv={event.naziv} />
+  {error && <p class="poruka poruka--greska" role="alert">{error}</p>}
+  {info && <p class="poruka poruka--uspjeh" role="status">{info}</p>}
+  {
+    !migracija ? (
+      <p class="poruka poruka--greska">Za e-mailove treba pokrenuti migraciju 003_mailovi.sql u Supabase SQL Editoru.</p>
+    ) : (
+      <>
+        {!mailPostavljen() && (
+          <p class="poruka poruka--greska">Resend nije postavljen. U Cloudflareu dodajte RESEND_API_KEY i MAIL_FROM, a u Resendu potvrdite domenu za slanje.</p>
+        )}
+        {!event.allowed && <p class="poruka poruka--greska">Event nije objavljen. Gostima se može slati tek nakon objave (Postavke), jer im poveznice inače ne rade. Probu možete poslati i sada.</p>}
+
+        <div class="karta">
+          <h2>Slanje</h2>
+          <table>
+            <thead><tr><th>Mail</th><th>Kome</th><th>Poslano</th><th></th></tr></thead>
+            <tbody>
+              {vrste.map((v) => {
+                const b = brojke(v);
+                return (
+                  <tr>
+                    <td>{VRSTE_MAILA[v]}</td>
+                    <td class="sitno">{KOME[v]}</td>
+                    <td>{b.poslano}{b.greske > 0 && <span class="sitno"> · neuspjelo {b.greske}</span>}</td>
+                    <td>
+                      <form method="post" class="redak" style="gap:.5rem">
+                        <input type="hidden" name="vrsta" value={v} />
+                        <button type="submit" name="radnja" value="posalji" disabled={!event.allowed}>Pošalji</button>
+                        <select name="jezik" aria-label="Jezik probe">{jezici.map((j) => <option value={j}>{j.toUpperCase()}</option>)}</select>
+                        <button type="submit" name="radnja" value="proba" class="gumb-sporedni">Proba meni</button>
+                      </form>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <p class="sitno">Svaki gost dobiva pojedinu vrstu maila samo jednom. „Pošalji“ ponovno šalje samo novim gostima i onima kod kojih slanje nije uspjelo. Proba ide na {ADMIN_EMAIL}.</p>
+        </div>
+
+        <form method="post" class="karta">
+          <h2>Raspored i odgovori</h2>
+          <div class="redak">
+            <label>Podsjetnik (onima koji nisu odgovorili)<input type="datetime-local" name="podsjetnik_at" value={uLokalno(event.podsjetnik_at ?? null)} /></label>
+            <label>Follow-up (onima koji dolaze)<input type="datetime-local" name="follow_up_at" value={uLokalno(event.follow_up_at ?? null)} /></label>
+          </div>
+          <p class="sitno">Zakazani mail kreće u prvom satu nakon odabranog vremena (provjera svaki sat, pet minuta iza punog sata), samo za objavljen event. Kasnije dodani gosti dobivaju ga još sedam dana.</p>
+          <label>Odgovori gostiju idu na (Reply-To)<input type="email" name="odgovor_na" maxlength="254" value={event.odgovor_na ?? ''} placeholder="npr. organizator@tvrtka.hr" /></label>
+          <button type="submit" name="radnja" value="raspored">Spremi</button>
+        </form>
+
+        <form method="post" class="karta">
+          <h2>Tekstovi</h2>
+          <p class="sitno">Prazno polje znači zadani tekst (prikazan sivo). {'{ime}'} je ime gosta, {'{event}'} naziv eventa. Datum, mjesto, gumb i osobna poveznica dodaju se sami.</p>
+          {vrste.map((v) => (
+            <fieldset>
+              <legend>{VRSTE_MAILA[v]}</legend>
+              {jezici.map((j) => (
+                <>
+                  <label>Naslov ({JEZIK[j]})<input name={`naslov_${v}_${j}`} maxlength="200" value={tekst(v, 'naslov', j)} placeholder={ZADANO[v].naslov[j]} /></label>
+                  <label>Tekst ({JEZIK[j]})<textarea name={`uvod_${v}_${j}`} rows="4" maxlength="2000" placeholder={ZADANO[v].uvod[j]}>{tekst(v, 'uvod', j)}</textarea></label>
+                </>
+              ))}
+            </fieldset>
+          ))}
+          <button type="submit" name="radnja" value="tekstovi">Spremi tekstove</button>
+        </form>
+      </>
+    )
+  }
+</Base>
