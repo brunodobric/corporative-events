@@ -1,9 +1,10 @@
 ---
-// Kostur svih stranica. Stranice za goste (zaGoste) nemaju izbornik organizatora,
-// a mogu ponuditi promjenu jezika (jezici eventa).
+// Kostur svih stranica. Stranice za goste (zaGoste) nose brend eventa (logo, boje, font)
+// i nemaju izbornik platforme. Nadzorna ploča ima izbornik prema ulozi.
 import '../styles/global.css';
 import { procitaj } from '../lib/env';
 import type { Jezik } from '../lib/i18n';
+import { sigurnaSlika, stilBrenda, type Brend } from '../lib/brend';
 
 interface Props {
   title: string;
@@ -12,16 +13,22 @@ interface Props {
   zaGoste?: boolean;
   jezik?: Jezik;
   jezici?: string[]; // ponuđeni jezici (prekidač se prikazuje kad ih je više)
+  brend?: Brend | null;
+  pregled?: boolean; // traka „Pregled“ na vrhu (microsite iz nadzorne ploče)
 }
-const { title, description, uski = false, zaGoste = false, jezik = Astro.locals.jezik, jezici = [] } = Astro.props;
+const { title, description, uski = false, zaGoste = false, jezik = Astro.locals.jezik, jezici = [], brend = null, pregled = false } = Astro.props;
 const user = Astro.locals.user;
+const admin = Astro.locals.admin;
+const path = Astro.url.pathname;
 // Ime proizvoda još nije odabrano. Postavlja se varijablom IME_PROIZVODA, a kasnije i u kodu.
 const ime = procitaj('IME_PROIZVODA') || 'Corporate Events';
+const logo = sigurnaSlika(brend?.logo_url);
 const naJeziku = (j: string) => {
   const u = new URL(Astro.url);
   u.searchParams.set('lang', j);
   return u.pathname + u.search;
 };
+const trenutna = (href: string, tocno = false) => (tocno ? path === href : path === href || path.startsWith(href + '/')) ? 'page' : undefined;
 ---
 
 <!doctype html>
@@ -33,10 +40,17 @@ const naJeziku = (j: string) => {
     {description && <meta name="description" content={description} />}
     <meta name="robots" content="noindex, nofollow" />
   </head>
-  <body>
+  <body style={stilBrenda(brend)}>
+    {pregled && <div class="ms-pregled">Pregled: ovako gosti vide stranicu eventa. Obrazac je ovdje isključen.</div>}
     <header class="zaglavlje">
-      {zaGoste ? <span class="zaglavlje__ime">{ime}</span> : <a class="zaglavlje__ime" href="/">{ime}</a>}
-      <nav>
+      {
+        zaGoste ? (
+          logo ? <img class="zaglavlje__logo" src={logo} alt={brend?.naziv ?? ''} /> : <span class="zaglavlje__ime">{brend?.naziv || ime}</span>
+        ) : (
+          <a class="zaglavlje__ime" href="/">{ime}</a>
+        )
+      }
+      <nav class="izbornik">
         {
           zaGoste ? (
             jezici.length > 1 && (
@@ -46,7 +60,8 @@ const naJeziku = (j: string) => {
             )
           ) : user ? (
             <>
-              <a href="/nadzorna">Eventi</a>
+              <a href="/nadzorna" aria-current={trenutna('/nadzorna', true)}>Eventi</a>
+              {admin && <a href="/nadzorna/agencije" aria-current={trenutna('/nadzorna/agencije')}>Agencije</a>}
               <form method="post" action="/odjava">
                 <button type="submit" class="gumb-tekst">Odjava</button>
               </form>

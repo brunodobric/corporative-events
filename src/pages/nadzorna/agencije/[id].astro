@@ -1,0 +1,154 @@
+---
+// Jedna agencija (samo administrator): podaci za račun, brendovi i pristupi za pregled.
+import Base from '../../../layouts/Base.astro';
+import BrendObrazac from '../../../components/BrendObrazac.astro';
+import { jeBoja } from '../../../lib/brend';
+import { procitaj } from '../../../lib/env';
+import { mailPristup, posaljiMail } from '../../../lib/mail';
+
+if (!Astro.locals.admin) return Astro.redirect('/nadzorna');
+const sb = Astro.locals.supabase;
+const id = Astro.params.id ?? '';
+if (!/^[0-9a-f-]{36}$/.test(id)) return Astro.rewrite('/404');
+
+const { data: agencija } = await sb.from('agencije').select('*').eq('id', id).maybeSingle();
+if (!agencija) return Astro.rewrite('/404');
+
+const tekst = (f: FormData, k: string, max = 300) => String(f.get(k) ?? '').trim().slice(0, max);
+const brendIzObrasca = (f: FormData) => ({
+  naziv: tekst(f, 'naziv', 200),
+  logo_url: tekst(f, 'logo_url', 1000),
+  boja_primarna: jeBoja(tekst(f, 'boja_primarna')) ? tekst(f, 'boja_primarna') : '#1f3a5f',
+  boja_pozadina: jeBoja(tekst(f, 'boja_pozadina')) ? tekst(f, 'boja_pozadina') : '#f6f7f9',
+  boja_tekst: jeBoja(tekst(f, 'boja_tekst')) ? tekst(f, 'boja_tekst') : '#1a1d21',
+  font: ['sans', 'serif', 'mono'].includes(tekst(f, 'font')) ? tekst(f, 'font') : 'sans',
+});
+
+let error = '';
+let info = '';
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const radnja = f.get('radnja');
+  let e: { code?: string } | null = null;
+  if (radnja === 'podaci') {
+    ({ error: e } = await sb
+      .from('agencije')
+      .update({
+        naziv: tekst(f, 'naziv', 200),
+        oib: tekst(f, 'oib', 11),
+        adresa: tekst(f, 'adresa'),
+        kontakt_ime: tekst(f, 'kontakt_ime', 120),
+        kontakt_email: tekst(f, 'kontakt_email', 254),
+        telefon: tekst(f, 'telefon', 40),
+        napomena: tekst(f, 'napomena', 2000),
+      })
+      .eq('id', id));
+    if (e) error = e.code === '23514' ? 'Provjerite OIB (11 znamenki) i ostala polja.' : 'Podaci nisu spremljeni.';
+  } else if (radnja === 'brend-novi') {
+    ({ error: e } = await sb.from('brendovi').insert({ agencija_id: id, ...brendIzObrasca(f) }));
+    if (e) error = 'Brend nije spremljen. Logo mora biti https adresa.';
+  } else if (radnja === 'brend') {
+    ({ error: e } = await sb.from('brendovi').update(brendIzObrasca(f)).eq('id', tekst(f, 'brend_id')).eq('agencija_id', id));
+    if (e) error = 'Brend nije spremljen. Logo mora biti https adresa.';
+  } else if (radnja === 'brend-brisi') {
+    ({ error: e } = await sb.from('brendovi').delete().eq('id', tekst(f, 'brend_id')).eq('agencija_id', id));
+  } else if (radnja === 'pristup') {
+    const email = tekst(f, 'email', 254).toLowerCase();
+    ({ error: e } = await sb.from('pristupi').insert({ agencija_id: id, email, ime: tekst(f, 'ime', 120) }));
+    if (e) {
+      error = e.code === '23505' ? 'Taj e-mail već ima pristup.' : 'Pristup nije dodan. Provjerite e-mail.';
+    } else if (f.get('posalji')) {
+      const origin = procitaj('SITE_URL') || Astro.url.origin;
+      const ok = await posaljiMail({ to: email, ...mailPristup(`sve evente agencije ${agencija.naziv}`, `${origin}/prijava`) });
+      info = ok ? `Pristup je dodan i poslan je e-mail na ${email}.` : `Pristup je dodan, ali e-mail nije poslan (Resend još nije postavljen). Javite osobi da se prijavi na ${origin}/prijava.`;
+    }
+  } else if (radnja === 'pristup-brisi') {
+    ({ error: e } = await sb.from('pristupi').delete().eq('id', tekst(f, 'pristup_id')).eq('agencija_id', id));
+  }
+  if (!error && !info) return Astro.redirect(`/nadzorna/agencije/${id}`);
+}
+
+const [{ data: brendovi }, { data: pristupi }, { data: eventi }] = await Promise.all([
+  sb.from('brendovi').select('*').eq('agencija_id', id).order('naziv'),
+  sb.from('pristupi').select('id, email, ime, created_at').eq('agencija_id', id).order('created_at'),
+  sb.from('eventi').select('id, naziv').eq('agencija_id', id).order('pocetak'),
+]);
+---
+
+<Base title={agencija.naziv}>
+  <p><a href="/nadzorna/agencije">Sve agencije</a></p>
+  <h1>{agencija.naziv}</h1>
+  {error && <p class="poruka poruka--greska" role="alert">{error}</p>}
+  {info && <p class="poruka poruka--uspjeh" role="status">{info}</p>}
+
+  <h2>Eventi</h2>
+  {eventi && eventi.length > 0 ? <ul>{eventi.map((e) => <li><a href={`/nadzorna/${e.id}`}>{e.naziv}</a></li>)}</ul> : <p class="sitno">Nema evenata. Novi event pravite na stranici Eventi.</p>}
+
+  <h2>Pristup za agenciju</h2>
+  <p class="sitno">Ove osobe vide goste i odgovore svih evenata agencije. Prijavljuju se poveznicom poslanom na e-mail, bez lozinke.</p>
+  {
+    pristupi && pristupi.length > 0 && (
+      <table>
+        <tbody>
+          {pristupi.map((p) => (
+            <tr>
+              <td>{p.ime}</td>
+              <td>{p.email}</td>
+              <td>
+                <form method="post">
+                  <input type="hidden" name="radnja" value="pristup-brisi" />
+                  <input type="hidden" name="pristup_id" value={p.id} />
+                  <button type="submit" class="gumb-tekst">Ukloni</button>
+                </form>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    )
+  }
+  <form method="post" class="karta">
+    <input type="hidden" name="radnja" value="pristup" />
+    <div class="redak">
+      <label>E-mail<input type="email" name="email" required maxlength="254" /></label>
+      <label>Ime (neobavezno)<input name="ime" maxlength="120" /></label>
+    </div>
+    <label class="izbor"><input type="checkbox" name="posalji" value="1" checked /> Pošalji e-mail s uputom za prijavu</label>
+    <button type="submit">Dodaj pristup</button>
+  </form>
+
+  <h2>Brendovi</h2>
+  <p class="sitno">Brend agencije ili njezina klijenta. Na eventu odabirete koji se brend prikazuje gostima.</p>
+  {
+    brendovi?.map((b) => (
+      <form method="post" class="karta">
+        <BrendObrazac brend={b} />
+        <button type="submit" name="radnja" value="brend">Spremi brend</button>
+        <button type="submit" class="gumb-tekst" name="radnja" value="brend-brisi" formnovalidate>Obriši</button>
+      </form>
+    ))
+  }
+  <form method="post" class="karta">
+    <h3>Novi brend</h3>
+    <input type="hidden" name="radnja" value="brend-novi" />
+    <BrendObrazac />
+    <button type="submit">Dodaj brend</button>
+  </form>
+
+  <h2>Podaci za račun</h2>
+  <form method="post" class="karta">
+    <input type="hidden" name="radnja" value="podaci" />
+    <label>Naziv<input name="naziv" required maxlength="200" value={agencija.naziv} /></label>
+    <div class="redak">
+      <label>OIB<input name="oib" pattern="[0-9]{11}" maxlength="11" value={agencija.oib} /></label>
+      <label>Adresa<input name="adresa" maxlength="300" value={agencija.adresa} /></label>
+    </div>
+    <div class="redak">
+      <label>Kontakt osoba<input name="kontakt_ime" maxlength="120" value={agencija.kontakt_ime} /></label>
+      <label>Kontakt e-mail<input type="email" name="kontakt_email" maxlength="254" value={agencija.kontakt_email} /></label>
+      <label>Telefon<input name="telefon" maxlength="40" value={agencija.telefon} /></label>
+    </div>
+    <label>Napomena<textarea name="napomena" maxlength="2000" rows="3">{agencija.napomena}</textarea></label>
+    <button type="submit">Spremi</button>
+  </form>
+</Base>

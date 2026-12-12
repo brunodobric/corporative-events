@@ -42,3 +42,14 @@ export function mailPoveznica(jezik: Jezik, nazivEventa: string, poveznica: stri
     html: `<p>${esc(uvod)}</p><p><a href="${esc(poveznica)}">${esc(poveznica)}</a></p><p style="color:#666">${esc(kraj)}</p>`,
   };
 }
+
+// Pozivnica agenciji ili klijentu za pregled gostiju i odgovora (pristupi, migracija 002).
+export function mailPristup(sto: string, poveznica: string) {
+  const subject = `Pristup pregledu: ${sto}`;
+  const uvod = `Dobili ste pristup pregledu gostiju i odgovora za: ${sto}. Prijavite se ovom adresom e-pošte, na stranici prijave odaberite slanje poveznice za prijavu:`;
+  return {
+    subject,
+    text: `${uvod}\n\n${poveznica}`,
+    html: `<p>${esc(uvod)}</p><p><a href="${esc(poveznica)}">${esc(poveznica)}</a></p>`,
+  };
+}

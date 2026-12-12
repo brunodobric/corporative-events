@@ -1,0 +1,130 @@
+---
+// Postavke eventa (samo administrator): osnovni podaci, registracija, brend i objava.
+import Base from '../../../layouts/Base.astro';
+import EventIzbornik from '../../../components/EventIzbornik.astro';
+import { ucitajEvent } from '../../../lib/nadzorna';
+import { izLokalnog, uLokalno } from '../../../lib/vrijeme';
+
+if (!Astro.locals.admin) return Astro.redirect(`/nadzorna/${Astro.params.id}`);
+const sb = Astro.locals.supabase;
+const id = Astro.params.id ?? '';
+let event = await ucitajEvent(sb, id);
+if (!event) return Astro.rewrite('/404');
+
+let error = '';
+let spremljeno = false;
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const tx = (k: string, max = 300) => String(f.get(k) ?? '').trim().slice(0, max);
+  const kapacitet = Number.parseInt(tx('kapacitet', 6), 10);
+  const { error: e } = await sb
+    .from('eventi')
+    .update({
+      naziv: tx('naziv', 200),
+      naziv_en: tx('naziv_en', 200),
+      slug: tx('slug', 60).toLowerCase(),
+      opis: tx('opis', 5000),
+      opis_en: tx('opis_en', 5000),
+      pocetak: izLokalnog(f.get('pocetak')),
+      kraj: izLokalnog(f.get('kraj')),
+      mjesto: tx('mjesto', 200),
+      adresa: tx('adresa'),
+      jezici: f.get('en') ? ['hr', 'en'] : ['hr'],
+      registracija_otvorena: !!f.get('registracija_otvorena'),
+      kapacitet: Number.isFinite(kapacitet) && kapacitet > 0 ? kapacitet : null,
+      rok_prijave: izLokalnog(f.get('rok_prijave')),
+      agencija_id: tx('agencija_id', 36) || null,
+      brend_id: tx('brend_id', 36) || null,
+      allowed: !!f.get('allowed'),
+    })
+    .eq('id', id);
+  if (e) {
+    error = e.code === '23505' ? 'Ta adresa stranice je zauzeta.' : e.code === '23514' ? 'Provjerite adresu stranice i datume (kraj ne smije biti prije početka).' : 'Postavke nisu spremljene.';
+  } else {
+    spremljeno = true;
+    event = (await ucitajEvent(sb, id)) ?? event;
+  }
+}
+
+const [{ data: agencije }, { data: brendovi }] = await Promise.all([
+  sb.from('agencije').select('id, naziv').order('naziv'),
+  sb.from('brendovi').select('id, naziv, agencija_id, boja_primarna, agencije(naziv)').order('naziv'),
+]);
+// Brendovi agencije ovog eventa prvi, zatim ostali.
+const popisBrendova = (brendovi ?? []).sort((a, b) => Number(b.agencija_id === event.agencija_id) - Number(a.agencija_id === event.agencija_id));
+const imeAgencije = (b: { agencije: unknown }) => {
+  const a = b.agencije as { naziv?: string } | { naziv?: string }[] | null;
+  return (Array.isArray(a) ? a[0]?.naziv : a?.naziv) ?? 'bez agencije';
+};
+const en = event.jezici.includes('en');
+---
+
+<Base title={`Postavke · ${event.naziv}`}>
+  <EventIzbornik id={id} naziv={event.naziv} />
+  {spremljeno && <p class="poruka poruka--uspjeh" role="status">Spremljeno.</p>}
+  {error && <p class="poruka poruka--greska" role="alert">{error}</p>}
+  <form method="post">
+    <div class="karta">
+      <h2>Objava</h2>
+      <label class="izbor"><input type="checkbox" name="allowed" value="1" checked={event.allowed} /> Objavljen: gosti vide stranicu eventa i osobne poveznice</label>
+      <p class="sitno">Uključite nakon uplate. Dok je isključeno, stranicu vidite samo vi pod karticom Pregled stranice.</p>
+    </div>
+
+    <div class="karta">
+      <h2>Osnovno</h2>
+      <div class="dva-jezika">
+        <label>Naziv<input name="naziv" required maxlength="200" value={event.naziv} /></label>
+        <label>Naziv na engleskom<input name="naziv_en" maxlength="200" value={event.naziv_en} /></label>
+      </div>
+      <label>Adresa stranice (/e/...)<input name="slug" required pattern="[a-z0-9][a-z0-9\-]{1,58}[a-z0-9]" value={event.slug} /></label>
+      <label class="izbor"><input type="checkbox" name="en" value="1" checked={en} /> I engleska verzija za goste</label>
+      <div class="dva-jezika">
+        <label>Opis<textarea name="opis" rows="5" maxlength="5000">{event.opis}</textarea></label>
+        <label>Opis na engleskom<textarea name="opis_en" rows="5" maxlength="5000">{event.opis_en}</textarea></label>
+      </div>
+      <p class="sitno">Opis se prikazuje u tekstnom bloku stranice ako blok nema vlastiti tekst.</p>
+    </div>
+
+    <div class="karta">
+      <h2>Kada i gdje</h2>
+      <div class="redak">
+        <label>Početak<input type="datetime-local" name="pocetak" value={uLokalno(event.pocetak)} /></label>
+        <label>Kraj<input type="datetime-local" name="kraj" value={uLokalno(event.kraj)} /></label>
+      </div>
+      <div class="redak">
+        <label>Mjesto (npr. dvorana, hotel)<input name="mjesto" maxlength="200" value={event.mjesto} /></label>
+        <label>Adresa<input name="adresa" maxlength="300" value={event.adresa} /></label>
+      </div>
+    </div>
+
+    <div class="karta">
+      <h2>Registracija</h2>
+      <label class="izbor"><input type="checkbox" name="registracija_otvorena" value="1" checked={event.registracija_otvorena} /> Javna registracija otvorena (svatko s poveznicom se može prijaviti)</label>
+      <p class="sitno">Gosti s popisa uvijek mogu odgovoriti preko osobne poveznice, i kad je javna registracija zatvorena.</p>
+      <div class="redak">
+        <label>Kapacitet (prazno = bez ograničenja)<input type="number" name="kapacitet" min="1" max="100000" value={event.kapacitet ?? ''} /></label>
+        <label>Rok prijave<input type="datetime-local" name="rok_prijave" value={uLokalno(event.rok_prijave)} /></label>
+      </div>
+    </div>
+
+    <div class="karta">
+      <h2>Agencija i brend</h2>
+      <label>
+        Agencija
+        <select name="agencija_id">
+          <option value="">Izravni klijent (bez agencije)</option>
+          {agencije?.map((a) => <option value={a.id} selected={a.id === event.agencija_id}>{a.naziv}</option>)}
+        </select>
+      </label>
+      <label>
+        Brend na stranici za goste
+        <select name="brend_id">
+          <option value="">Bez brenda (neutralni izgled)</option>
+          {popisBrendova.map((b) => <option value={b.id} selected={b.id === event.brend_id}>{b.naziv} ({imeAgencije(b)})</option>)}
+        </select>
+      </label>
+      <p class="sitno">Brendove dodajete na stranici agencije.</p>
+    </div>
+    <button type="submit">Spremi postavke</button>
+  </form>
+</Base>

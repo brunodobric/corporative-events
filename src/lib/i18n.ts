@@ -95,3 +95,13 @@ export function datumVrijeme(iso: string | null, jezik: Jezik): string {
     timeZone: 'Europe/Zagreb',
   }).format(new Date(iso));
 }
+
+// Kraj eventa: na isti dan samo sat, inače puni datum.
+export function krajEventa(pocetak: string | null, kraj: string | null, jezik: Jezik): string {
+  if (!kraj) return '';
+  const dan = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Zagreb' }).format(new Date(iso));
+  if (pocetak && dan(pocetak) === dan(kraj)) {
+    return new Intl.DateTimeFormat(jezik === 'hr' ? 'hr-HR' : 'en-GB', { timeStyle: 'short', timeZone: 'Europe/Zagreb' }).format(new Date(kraj));
+  }
+  return datumVrijeme(kraj, jezik);
+}

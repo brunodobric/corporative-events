@@ -1,0 +1,99 @@
+---
+// Microsite eventa: blokovi redom. Isti prikaz koriste stranica za goste (/e/<slug>)
+// i pregled u nadzornoj ploči (pregled = true, obrazac isključen).
+import Turnstile from './Turnstile.astro';
+import Pitanja from './Pitanja.astro';
+import { datumVrijeme, krajEventa, t, type Jezik, type Kljuc } from '../lib/i18n';
+import { naziv, opis, type EventJavno } from '../lib/eventi';
+import { POCETNI, type Blok } from '../lib/blokovi';
+import { sigurnaSlika } from '../lib/brend';
+
+interface Props {
+  event: EventJavno;
+  jezik: Jezik;
+  blokovi: Blok[];
+  uspjeh?: boolean;
+  poruka?: Kljuc | '';
+  pregled?: boolean;
+}
+const { event, jezik, uspjeh = false, poruka = '', pregled = false } = Astro.props;
+// Event bez blokova (npr. napravljen prije migracije 002) dobiva početni raspored.
+const blokovi: Blok[] = Astro.props.blokovi.length ? Astro.props.blokovi : POCETNI.map((vrsta) => ({ vrsta, sadrzaj: {} }));
+const tx = (v: Partial<Record<Jezik, string>> | undefined) => v?.[jezik] || v?.hr || v?.en || '';
+const otvoreno = event.registracija_otvorena && !event.rok_prosao && !event.popunjeno;
+const zatvorenoRazlog: Kljuc | '' = event.rok_prosao ? 'rok' : event.popunjeno ? 'popunjeno' : !event.registracija_otvorena ? 'zatvoreno' : '';
+const gdje = [event.mjesto, event.adresa].filter(Boolean).join(', ');
+const karta = event.adresa || event.mjesto ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(gdje)}` : '';
+const KARTA = { hr: 'Otvori kartu', en: 'Open map' } as const;
+const DO = { hr: 'do', en: 'until' } as const;
+---
+
+{
+  blokovi.map((b) => {
+    const s = b.sadrzaj ?? {};
+    if (b.vrsta === 'naslovna') {
+      const slika = sigurnaSlika(s.slika_url);
+      return (
+        <section class="ms-naslovna">
+          {slika && <img src={slika} alt="" />}
+          <h1>{tx(s.naslov) || naziv(event, jezik)}</h1>
+          {tx(s.podnaslov) && <p>{tx(s.podnaslov)}</p>}
+        </section>
+      );
+    }
+    if (b.vrsta === 'tekst') {
+      // Prazan tekstni blok prikazuje opis eventa iz postavki.
+      const tekst = tx(s.tekst) || (!tx(s.naslov) ? opis(event, jezik) : '');
+      if (!tekst && !tx(s.naslov)) return null;
+      return (
+        <section class="ms-blok">
+          {tx(s.naslov) && <h2>{tx(s.naslov)}</h2>}
+          {tekst && <p style="white-space:pre-line">{tekst}</p>}
+        </section>
+      );
+    }
+    if (b.vrsta === 'detalji') {
+      if (!event.pocetak && !gdje) return null;
+      return (
+        <section class="ms-blok karta">
+          {tx(s.naslov) && <h2>{tx(s.naslov)}</h2>}
+          {event.pocetak && (
+            <p>
+              <strong>{t(jezik, 'kada')}:</strong> {datumVrijeme(event.pocetak, jezik)}
+              {event.kraj && ` ${DO[jezik]} ${krajEventa(event.pocetak, event.kraj, jezik)}`}
+            </p>
+          )}
+          {gdje && (
+            <p>
+              <strong>{t(jezik, 'gdje')}:</strong> {gdje}
+              {karta && <> · <a href={karta} target="_blank" rel="noopener">{KARTA[jezik]}</a></>}
+            </p>
+          )}
+        </section>
+      );
+    }
+    // Registracija
+    return (
+      <section class="ms-blok" id="registracija">
+        {uspjeh && <p class="poruka poruka--uspjeh" role="status">{t(jezik, 'poslano')}</p>}
+        {poruka && <p class="poruka poruka--greska" role="alert">{t(jezik, poruka)}</p>}
+        {!otvoreno && !poruka && zatvorenoRazlog && <p class="poruka poruka--greska">{t(jezik, zatvorenoRazlog)}</p>}
+        {!uspjeh && otvoreno && (
+          <form method="post" class="karta" action="#registracija">
+            <h2>{tx(s.naslov) || t(jezik, 'registracija')}</h2>
+            {tx(s.tekst) && <p style="white-space:pre-line">{tx(s.tekst)}</p>}
+            <fieldset disabled={pregled}>
+              <label>{t(jezik, 'ime')}<input name="ime" required maxlength="100" autocomplete="given-name" /></label>
+              <label>{t(jezik, 'prezime')}<input name="prezime" required maxlength="100" autocomplete="family-name" /></label>
+              <label>{t(jezik, 'tvrtka')}<input name="tvrtka" maxlength="200" autocomplete="organization" /></label>
+              <label>{t(jezik, 'email')}<input type="email" name="email" required maxlength="254" autocomplete="email" /></label>
+              <Pitanja pitanja={event.pitanja} jezik={jezik} />
+              {!pregled && <Turnstile />}
+              <button type="submit">{t(jezik, 'posalji')}</button>
+            </fieldset>
+          </form>
+        )}
+      </section>
+    );
+  })
+}

@@ -1,0 +1,121 @@
+---
+// Uređivač stranice eventa (samo administrator): blokovi redom, tekstovi na HR i EN.
+import Base from '../../../layouts/Base.astro';
+import EventIzbornik from '../../../components/EventIzbornik.astro';
+import { ucitajEvent } from '../../../lib/nadzorna';
+import { jeVrsta, NAZIV_POLJA, POLJA, sadrzajIzObrasca, VRSTE, type Sadrzaj, type Vrsta } from '../../../lib/blokovi';
+
+if (!Astro.locals.admin) return Astro.redirect(`/nadzorna/${Astro.params.id}`);
+const sb = Astro.locals.supabase;
+const id = Astro.params.id ?? '';
+const event = await ucitajEvent(sb, id);
+if (!event) return Astro.rewrite('/404');
+
+type BlokRed = { id: string; vrsta: Vrsta; redoslijed: number; vidljiv: boolean; sadrzaj: Sadrzaj };
+const ucitaj = async () =>
+  ((await sb.from('blokovi').select('id, vrsta, redoslijed, vidljiv, sadrzaj').eq('event_id', id).order('redoslijed').order('created_at')).data ?? []) as BlokRed[];
+let blokovi = await ucitaj();
+
+let error = '';
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const radnja = String(f.get('radnja') ?? '');
+  const blok = blokovi.find((b) => b.id === f.get('blok_id'));
+  let e: unknown = null;
+  if (radnja === 'dodaj') {
+    const vrsta = f.get('vrsta');
+    if (jeVrsta(vrsta)) {
+      const zadnji = blokovi.at(-1)?.redoslijed ?? 0;
+      ({ error: e } = await sb.from('blokovi').insert({ event_id: id, vrsta, redoslijed: zadnji + 10 }));
+    }
+  } else if (blok && radnja === 'spremi') {
+    ({ error: e } = await sb.from('blokovi').update({ sadrzaj: sadrzajIzObrasca(f, blok.vrsta) }).eq('id', blok.id));
+  } else if (blok && radnja === 'vidljiv') {
+    ({ error: e } = await sb.from('blokovi').update({ vidljiv: !blok.vidljiv }).eq('id', blok.id));
+  } else if (blok && radnja === 'obrisi') {
+    ({ error: e } = await sb.from('blokovi').delete().eq('id', blok.id));
+  } else if (blok && (radnja === 'gore' || radnja === 'dolje')) {
+    // Novi redoslijed svih blokova (10, 20, 30...), s pomaknutim blokom.
+    const i = blokovi.indexOf(blok);
+    const j = radnja === 'gore' ? i - 1 : i + 1;
+    if (j >= 0 && j < blokovi.length) {
+      const red = [...blokovi];
+      [red[i], red[j]] = [red[j], red[i]];
+      const rez = await Promise.all(red.map((b, k) => sb.from('blokovi').update({ redoslijed: (k + 1) * 10 }).eq('id', b.id)));
+      e = rez.find((r) => r.error)?.error ?? null;
+    }
+  }
+  if (e) {
+    error = 'Promjena nije spremljena.';
+    blokovi = await ucitaj();
+  } else {
+    return Astro.redirect(`/nadzorna/${id}/microsite${blok ? `#b-${blok.id}` : ''}`);
+  }
+}
+
+const jezici = event.jezici.includes('en') ? (['hr', 'en'] as const) : (['hr'] as const);
+const NAZIV_JEZIKA = { hr: 'HR', en: 'EN' } as const;
+const OPIS_VRSTE: Partial<Record<Vrsta, string>> = {
+  naslovna: 'Prazan naslov prikazuje naziv eventa.',
+  tekst: 'Prazan blok prikazuje opis eventa iz postavki.',
+  detalji: 'Datum, vrijeme, mjesto i poveznica na kartu dolaze iz postavki eventa.',
+  registracija: 'Obrazac se prikazuje dok je javna registracija otvorena (postavke). Prazan naslov: „Prijava na event“.',
+};
+---
+
+<Base title={`Stranica · ${event.naziv}`}>
+  <EventIzbornik id={id} naziv={event.naziv} />
+  <p class="sitno">Blokovi se prikazuju redom. Promjene su odmah vidljive pod karticom <a href={`/nadzorna/${id}/pregled`}>Pregled stranice</a>.</p>
+  {error && <p class="poruka poruka--greska" role="alert">{error}</p>}
+  {
+    blokovi.map((b, i) => (
+      <div class="karta blok-uredivac" id={`b-${b.id}`} style={b.vidljiv ? undefined : 'opacity:.6'}>
+        <div class="blok-uredivac__vrh">
+          <strong>{i + 1}. {VRSTE[b.vrsta]}{!b.vidljiv && ' (skriven)'}</strong>
+          <span>
+            {(['gore', 'dolje', 'vidljiv', 'obrisi'] as const).map((r) =>
+              (r === 'gore' && i === 0) || (r === 'dolje' && i === blokovi.length - 1) ? null : (
+                <form method="post">
+                  <input type="hidden" name="blok_id" value={b.id} />
+                  <button type="submit" name="radnja" value={r} class="gumb-sporedni">
+                    {r === 'gore' ? 'Gore' : r === 'dolje' ? 'Dolje' : r === 'vidljiv' ? (b.vidljiv ? 'Sakrij' : 'Prikaži') : 'Obriši'}
+                  </button>
+                </form>
+              ),
+            )}
+          </span>
+        </div>
+        {OPIS_VRSTE[b.vrsta] && <p class="sitno">{OPIS_VRSTE[b.vrsta]}</p>}
+        <form method="post">
+          <input type="hidden" name="blok_id" value={b.id} />
+          {POLJA[b.vrsta].tekstovi.map((p) => (
+            <div class={jezici.length > 1 ? 'dva-jezika' : undefined}>
+              {jezici.map((j) => (
+                <label>
+                  {NAZIV_POLJA[p]}{jezici.length > 1 && ` (${NAZIV_JEZIKA[j]})`}
+                  {p === 'tekst' ? (
+                    <textarea name={`${p}_${j}`} rows="4" maxlength="5000">{b.sadrzaj?.[p]?.[j] ?? ''}</textarea>
+                  ) : (
+                    <input name={`${p}_${j}`} maxlength="300" value={b.sadrzaj?.[p]?.[j] ?? ''} />
+                  )}
+                </label>
+              ))}
+            </div>
+          ))}
+          {POLJA[b.vrsta].slika && (
+            <label>Slika (https adresa)<input name="slika_url" type="url" pattern="https://.*" maxlength="1000" value={b.sadrzaj?.slika_url ?? ''} /></label>
+          )}
+          <button type="submit" name="radnja" value="spremi">Spremi blok</button>
+        </form>
+      </div>
+    ))
+  }
+  <form method="post" class="karta redak">
+    <input type="hidden" name="radnja" value="dodaj" />
+    <label>
+      Novi blok
+      <select name="vrsta">{Object.entries(VRSTE).map(([k, v]) => <option value={k}>{v}</option>)}</select>
+    </label>
+    <button type="submit">Dodaj blok</button>
+  </form>
+</Base>

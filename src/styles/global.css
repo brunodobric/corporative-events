@@ -10,13 +10,14 @@
   --greska: #a61b1b;
   --uspjeh: #1d6b3a;
   --radius: 8px;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: var(--font);
   color: var(--tekst);
   background: var(--pozadina);
   line-height: 1.5;
 }
 *, *::before, *::after { box-sizing: border-box; }
-body { margin: 0; }
+body { margin: 0; font-family: var(--font); color: var(--tekst); background: var(--pozadina); }
 a { color: var(--boja); }
 .omot { max-width: 720px; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
 .omot--uski { max-width: 440px; }
@@ -42,3 +43,26 @@ button:hover, .gumb:hover { background: var(--boja-hover); }
 .jezici { display: flex; gap: .5rem; font-size: .875rem; }
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: .5rem; border-bottom: 1px solid var(--rub); }
+
+.zaglavlje__logo { max-height: 40px; max-width: 180px; display: block; }
+.izbornik a[aria-current='page'] { font-weight: 700; text-decoration: none; }
+.redak { display: flex; gap: .75rem; flex-wrap: wrap; align-items: end; }
+.redak > label { flex: 1 1 180px; }
+.dva-jezika { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+@media (max-width: 560px) { .dva-jezika { grid-template-columns: 1fr; } }
+.blok-uredivac { border-left: 4px solid var(--boja); }
+.blok-uredivac__vrh { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; margin-bottom: .75rem; }
+.blok-uredivac__vrh form { display: inline; margin: 0; }
+.gumb-sporedni { background: #fff; color: var(--boja); border: 1px solid var(--rub); padding: .4rem .7rem; font-weight: 600; }
+.gumb-sporedni:hover { background: var(--pozadina); }
+.oznaka { display: inline-block; font-size: .75rem; padding: .1rem .45rem; border-radius: 4px; background: var(--rub); color: var(--tekst); }
+.oznaka--ok { background: #e8f5ec; color: var(--uspjeh); }
+.uzorak { display: inline-block; width: 1rem; height: 1rem; border-radius: 3px; vertical-align: middle; border: 1px solid var(--rub); }
+/* Microsite */
+.ms-naslovna { text-align: center; padding: 2rem 0 1rem; }
+.ms-naslovna img { max-width: 100%; border-radius: var(--radius); margin-bottom: 1.25rem; }
+.ms-naslovna h1 { font-size: clamp(1.8rem, 5vw, 2.6rem); line-height: 1.15; margin: 0 0 .5rem; }
+.ms-naslovna p { font-size: 1.15rem; color: var(--tekst-blijed); margin: 0; }
+.ms-blok { margin: 1.75rem 0; }
+.ms-blok h2 { margin: 0 0 .5rem; }
+.ms-pregled { background: #fff7d6; border-bottom: 1px solid #e8d48a; padding: .5rem 1rem; text-align: center; font-size: .875rem; }
