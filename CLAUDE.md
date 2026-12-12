@@ -47,7 +47,7 @@ Važne datoteke:
 ## Baza i migracije
 
 - Migracije su u `supabase/migrations/NNN_ime.sql` i **Bruno ih pokreće ručno** u Supabase SQL Editoru. Claude nema pristup bazi. Nikad ne pretpostavljaj da je migracija pokrenuta. Svaka nova migracija se i nadodaje u `supabase/schema.sql`.
-- **Pokrenuto u Supabaseu:** `001_osnova.sql` (10. 12. 2026.), tajna `worker_tajna` upisana i postavljena u Cloudflareu kao `WORKER_TAJNA`. `002_agencije_brend_blokovi.sql` (12. 12. 2026.), Bruno upisan kao administrator (račun napravljen u Supabaseu, prijava lozinkom). `003_mailovi.sql` čeka da je Bruno pokrene.
+- **Pokrenuto u Supabaseu:** `001_osnova.sql` (10. 12. 2026.), tajna `worker_tajna` upisana i postavljena u Cloudflareu kao `WORKER_TAJNA`. `002_agencije_brend_blokovi.sql` (12. 12. 2026.), Bruno upisan kao administrator (račun napravljen u Supabaseu, prijava lozinkom). `003_mailovi.sql` (13. 12. 2026.); Resend domena `event.digitalnipartner.hr` potvrđena, `RESEND_API_KEY` i `MAIL_FROM` (`event@event.digitalnipartner.hr`) postavljeni u Cloudflareu.
 - **Uloge (migracija 002):** `administratori` (upisuje se ručno, funkcija `je_admin()`) uređuju sve. `pristupi` (e-mail + agencija ili event, `vidi_event()`, `vidi_agenciju()`) daju samo čitanje evenata, gostiju i blokova. Stupac `sudionici.token` nije čitljiv preko API-ja nikome (dozvole po stupcima), pa u upitima nad `sudionici` uvijek navedi stupce, ne `*`.
 - Sigurnost je u bazi: **RLS** na svim tablicama. Organizator radi izravno nad svojim redovima. Gosti nemaju pristup tablicama: sve ide kroz **SECURITY DEFINER funkcije** (`event_javno`, `event_registracija`, `sudionik_po_tokenu`, `sudionik_potvrdi_email`, `sudionik_odgovor`). `service_role` ključ se u aplikaciji ne koristi.
 - Tablica `organizatori` iz 001 obrisana je u 002; podaci za račun su u `agencije`.
@@ -74,7 +74,7 @@ Dok nema `SITE_URL`, sve stranice imaju noindex, a `robots.txt` zabranjuje sve. 
 Gotovo: kostur (Astro, Worker, middleware), migracija 001 (eventi, sudionici, funkcije za goste), migracija 002 (administrator, agencije, brendovi, pristupi, blokovi), microsite od blokova u brendu klijenta na HR i EN, stranica odgovora gosta, nadzorna ploča (agencije, brendovi, pristupi, postavke i objava eventa, uređivač blokova, pregled, gosti s filtrima, izvoz CSV), prijava poveznicom, e-mailovi gostima (pozivnica, podsjetnik, follow-up, cron, zapis poslanih; migracija 003). Provjereno lokalno (Postgres + PostgREST + lažni auth, Playwright), ne na pravom Supabaseu.
 
 **Sljedeće (redoslijed dogovoren 12. 12. 2026.):**
-1. E-mail: napravljeno, čeka migraciju 003 i domenu za slanje u Resendu.
+1. E-mail: napravljeno (migracija 003 pokrenuta, Resend postavljen); proba na pravom Resendu još nije potvrđena.
 2. Uvoz popisa gostiju (CSV/Excel), dodatna pitanja u uređivaču.
 3. Blokovi za paket Event: agenda, govornici, FAQ, galerija; učitavanje slika (Storage ili R2). QR check-in.
 4. Domena klijenta (Cloudflare for SaaS), ime, domena i vizualni identitet platforme.
