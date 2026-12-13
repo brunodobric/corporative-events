@@ -17,6 +17,8 @@ const origin = procitaj('SITE_URL') || Astro.url.origin;
 
 let error = '';
 let info = '';
+const uvezeno = Astro.url.searchParams.get('uvezeno');
+if (Astro.request.method === 'GET' && uvezeno && /^\d+$/.test(uvezeno)) info = `Uvezeno gostiju: ${uvezeno}.`;
 if (Astro.request.method === 'POST' && admin) {
   const f = await Astro.request.formData();
   const radnja = f.get('radnja');
@@ -131,7 +133,10 @@ const izvoz = `/nadzorna/${id}/izvoz.csv${Astro.url.search}`;
               <label>Jezik<select name="jezik"><option value="hr">Hrvatski</option><option value="en">Engleski</option></select></label>
             )}
           </div>
-          <button type="submit">Dodaj</button>
+          <p style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap">
+            <button type="submit">Dodaj</button>
+            <a href={`/nadzorna/${id}/uvoz`}>Uvoz popisa iz Excela ili CSV-a</a>
+          </p>
         </form>
 
         <h2>Pristup za klijenta</h2>

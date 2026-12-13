@@ -1,0 +1,112 @@
+---
+// Dodatna pitanja za goste (samo administrator): prikazuju se u registraciji i na osobnoj poveznici gosta.
+// Spremaju se u eventi.pitanja; odgovori gostiju su u sudionici.odgovori pod id-em pitanja.
+import Base from '../../../layouts/Base.astro';
+import EventIzbornik from '../../../components/EventIzbornik.astro';
+import { ucitajEvent } from '../../../lib/nadzorna';
+import type { Pitanje } from '../../../lib/eventi';
+
+if (!Astro.locals.admin) return Astro.redirect(`/nadzorna/${Astro.params.id}`);
+const sb = Astro.locals.supabase;
+const id = Astro.params.id ?? '';
+let event = await ucitajEvent(sb, id);
+if (!event) return Astro.rewrite('/404');
+
+const NAJVISE = 10;
+const TIPOVI: Record<Pitanje['tip'], string> = { tekst: 'Kratki odgovor', izbor: 'Izbor jedne opcije', da_ne: 'Da / Ne' };
+const jeTip = (v: unknown): v is Pitanje['tip'] => typeof v === 'string' && v in TIPOVI;
+const en = event.jezici.includes('en');
+
+let error = '';
+let info = '';
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const tx = (k: string, max: number) => String(f.get(k) ?? '').trim().slice(0, max);
+  const linije = (k: string) => tx(k, 2000).split(/\r?\n/).map((l) => l.trim().slice(0, 100)).filter(Boolean).slice(0, 10);
+  const radnja = String(f.get('radnja') ?? '');
+  const broj = Math.min(Number(f.get('broj')) || 0, NAJVISE + 1);
+  const pitanja: Pitanje[] = [];
+  for (let i = 0; i < broj; i++) {
+    if (f.get(`obrisi_${i}`) || radnja === `obrisi-${i}`) continue;
+    const hr = tx(`pitanje_hr_${i}`, 300);
+    if (!hr) continue;
+    const tip = f.get(`tip_${i}`);
+    const p: Pitanje = {
+      id: /^[a-z0-9_]{1,40}$/.test(tx(`id_${i}`, 40)) ? tx(`id_${i}`, 40) : `p${crypto.randomUUID().slice(0, 8)}`,
+      tip: jeTip(tip) ? tip : 'tekst',
+      pitanje: en && tx(`pitanje_en_${i}`, 300) ? { hr, en: tx(`pitanje_en_${i}`, 300) } : { hr },
+      obavezno: !!f.get(`obavezno_${i}`),
+    };
+    if (p.tip === 'izbor') {
+      const ohr = linije(`opcije_hr_${i}`);
+      const oen = linije(`opcije_en_${i}`);
+      p.opcije = ohr.map((o, k) => (en && oen[k] ? { hr: o, en: oen[k] } : { hr: o }));
+      if (p.opcije.length < 2) error = `Pitanje „${hr}“ treba barem dvije opcije, svaku u svom retku.`;
+    }
+    pitanja.push(p);
+  }
+  // Pomicanje: gore-<i> / dolje-<i> (indeks u obrascu, prije brisanja praznih).
+  const pomak = /^(gore|dolje)-(\d+)$/.exec(radnja);
+  if (pomak) {
+    const staroId = tx(`id_${pomak[2]}`, 40);
+    const i = pitanja.findIndex((p) => p.id === staroId);
+    const j = pomak[1] === 'gore' ? i - 1 : i + 1;
+    if (i >= 0 && j >= 0 && j < pitanja.length) [pitanja[i], pitanja[j]] = [pitanja[j], pitanja[i]];
+  }
+  if (pitanja.length > NAJVISE) error = `Najviše ${NAJVISE} pitanja.`;
+  if (!error) {
+    const { error: e } = await sb.from('eventi').update({ pitanja }).eq('id', id);
+    if (e) error = 'Pitanja nisu spremljena (prevelika ili neispravna).';
+    else {
+      info = 'Spremljeno.';
+      event = (await ucitajEvent(sb, id)) ?? event;
+    }
+  }
+}
+
+const postojeca = (event.pitanja ?? []) as Pitanje[];
+const prikaz: (Pitanje | null)[] = postojeca.length < NAJVISE ? [...postojeca, null] : postojeca;
+const opcije = (p: Pitanje | null, j: 'hr' | 'en') => (p?.opcije ?? []).map((o) => o[j] ?? '').join('\n');
+---
+
+<Base title={`Pitanja · ${event.naziv}`}>
+  <EventIzbornik id={id} naziv={event.naziv} />
+  {error && <p class="poruka poruka--greska" role="alert">{error}</p>}
+  {info && <p class="poruka poruka--uspjeh" role="status">{info}</p>}
+  <p class="sitno">
+    Pitanja vide gosti u registraciji na stranici eventa i na osobnoj poveznici. Obavezna pitanja moraju odgovoriti samo gosti koji dolaze. Odgovori su u izvozu CSV, svako pitanje u svom stupcu. Najviše {NAJVISE} pitanja.
+  </p>
+  <form method="post">
+    <input type="hidden" name="broj" value={prikaz.length} />
+    {prikaz.map((p, i) => (
+      <fieldset class="karta">
+        <legend><strong>{p ? `Pitanje ${i + 1}` : 'Novo pitanje'}</strong></legend>
+        <input type="hidden" name={`id_${i}`} value={p?.id ?? ''} />
+        <div class={en ? 'dva-jezika' : ''}>
+          <label>Pitanje<input name={`pitanje_hr_${i}`} maxlength="300" value={p?.pitanje.hr ?? ''} placeholder={p ? '' : 'npr. Imate li prehrambena ograničenja?'} /></label>
+          {en && <label>Pitanje na engleskom<input name={`pitanje_en_${i}`} maxlength="300" value={p?.pitanje.en ?? ''} /></label>}
+        </div>
+        <div class="redak">
+          <label>
+            Vrsta odgovora
+            <select name={`tip_${i}`}>{Object.entries(TIPOVI).map(([k, v]) => <option value={k} selected={(p?.tip ?? 'tekst') === k}>{v}</option>)}</select>
+          </label>
+          <label class="izbor"><input type="checkbox" name={`obavezno_${i}`} value="1" checked={!!p?.obavezno} /> Obavezno</label>
+        </div>
+        <div class={en ? 'dva-jezika' : ''}>
+          <label>Opcije (samo za izbor, svaka u svom retku)<textarea name={`opcije_hr_${i}`} rows="3" maxlength="2000">{opcije(p, 'hr')}</textarea></label>
+          {en && <label>Opcije na engleskom, istim redom<textarea name={`opcije_en_${i}`} rows="3" maxlength="2000">{opcije(p, 'en')}</textarea></label>}
+        </div>
+        {p && (
+          <p style="display:flex;gap:.5rem;flex-wrap:wrap">
+            {i > 0 && <button type="submit" name="radnja" value={`gore-${i}`} class="gumb-sporedni">Gore</button>}
+            {i < postojeca.length - 1 && <button type="submit" name="radnja" value={`dolje-${i}`} class="gumb-sporedni">Dolje</button>}
+            <button type="submit" name="radnja" value={`obrisi-${i}`} class="gumb-sporedni">Obriši</button>
+          </p>
+        )}
+      </fieldset>
+    ))}
+    <button type="submit" name="radnja" value="spremi">Spremi pitanja</button>
+    <p class="sitno">Ako promijenite tekst opcije nakon što su gosti odgovorili, njihovi stari odgovori ostaju sa starim tekstom.</p>
+  </form>
+</Base>
