@@ -59,15 +59,15 @@ Važne datoteke:
 
 ## Okruženja i tajne
 
-Cloudflare (Worker → Variables and Secrets): `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `WORKER_TAJNA`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `RESEND_API_KEY`, `MAIL_FROM` (adresa na poddomeni `event.` potvrđenoj u Resendu, npr. `Pozivnice <pozivnice@event.domena.hr>`; ime pošiljatelja u mailu gostima je naziv brenda), `SITE_URL` (kad bude domene), `IME_PROIZVODA`. `wrangler.jsonc` ima `keep_vars: true`. Ključ `service_role` i lozinka baze ne idu u repozitorij ni u chat.
+Cloudflare (Worker → Variables and Secrets): `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `WORKER_TAJNA`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `RESEND_API_KEY`, `MAIL_FROM` (adresa na poddomeni `event.` potvrđenoj u Resendu, npr. `Pozivnice <pozivnice@event.domena.hr>`; ime pošiljatelja u mailu gostima je naziv brenda), `SITE_URL` (`https://event.digitalnipartner.hr`, custom domain Workera od 13. 12. 2026.; adresa za poveznice u mailovima i prijavi), `INDEKSIRANJE` (`da` tek s imenom i domenom proizvoda), `IME_PROIZVODA`. `wrangler.jsonc` ima `keep_vars: true`. Ključ `service_role` i lozinka baze ne idu u repozitorij ni u chat.
 
 ## Supabase Auth
 
-Prijava poveznicom treba u Authentication → URL Configuration: Site URL (adresa Workera, kasnije domena) i Redirect URLs s `<adresa>/auth/potvrda**`. Supabase zadano šalje mailove sa svog servera uz nisko ograničenje po satu; za stvarnu upotrebu postaviti vlastiti SMTP (Resend).
+Prijava poveznicom treba u Authentication → URL Configuration: Site URL (`https://event.digitalnipartner.hr`) i Redirect URLs s `<adresa>/auth/potvrda**`. Supabase zadano šalje mailove sa svog servera uz nisko ograničenje po satu; za stvarnu upotrebu postaviti vlastiti SMTP (Resend).
 
 ## SEO
 
-Dok nema `SITE_URL`, sve stranice imaju noindex, a `robots.txt` zabranjuje sve. Stranice za goste (`/e/`, `/s/`) i nadzorna ploča ostaju noindex i poslije. Sitemap, llms.txt, JSON-LD i OG slike dolaze s imenom i domenom.
+Dok varijabla `INDEKSIRANJE` nije `da` (tek kad proizvod dobije ime i domenu), sve stranice imaju noindex, a `robots.txt` zabranjuje sve. Stranice za goste (`/e/`, `/s/`) i nadzorna ploča ostaju noindex i poslije. Sitemap, llms.txt, JSON-LD i OG slike dolaze s imenom i domenom.
 
 ## Stanje (prosinac 2026.)
 
