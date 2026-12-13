@@ -1,0 +1,98 @@
+---
+// Ulaz na eventu: tko je došao, traženje gosta i ručna potvrda dolaska (gost bez mobitela).
+// Vide ga administrator, agencija i klijent s pristupom; dolazak bilježi funkcija checkin_oznaci (migracija 005).
+import Base from '../../../layouts/Base.astro';
+import EventIzbornik from '../../../components/EventIzbornik.astro';
+import { ucitajEvent } from '../../../lib/nadzorna';
+
+const sb = Astro.locals.supabase;
+const id = Astro.params.id ?? '';
+const event = await ucitajEvent(sb, id);
+if (!event) return Astro.rewrite('/404');
+
+let error = '';
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const sid = String(f.get('sudionik_id') ?? '');
+  const { data, error: e } = await sb.rpc('checkin_oznaci', { p_sudionik_id: sid, p_dosao: f.get('radnja') !== 'ponisti' });
+  if (e || (data as { greska?: string } | null)?.greska) error = 'Promjena nije spremljena.';
+  else return Astro.redirect(`/nadzorna/${id}/ulaz${Astro.url.search}#g-${sid}`);
+}
+
+const q = (Astro.url.searchParams.get('q') ?? '').trim().slice(0, 100);
+const prikaz = Astro.url.searchParams.get('prikaz') ?? '';
+type Gost = { id: string; ime: string; prezime: string; tvrtka: string; email: string; status: string; dosao_at: string | null };
+let upit = sb.from('sudionici').select('id, ime, prezime, tvrtka, email, status, dosao_at').eq('event_id', id).order('prezime').order('ime').limit(500);
+if (q) {
+  const uzorak = `%${q.replace(/[%_,().]/g, ' ')}%`;
+  upit = upit.or(`ime.ilike.${uzorak},prezime.ilike.${uzorak},email.ilike.${uzorak},tvrtka.ilike.${uzorak}`);
+}
+if (prikaz === 'dosli') upit = upit.not('dosao_at', 'is', null);
+else if (prikaz === 'nisu') upit = upit.is('dosao_at', null).eq('status', 'dolazi');
+else if (!q) upit = upit.eq('status', 'dolazi');
+const [{ data, error: e1 }, { data: svi }] = await Promise.all([upit, sb.from('sudionici').select('status, dosao_at').eq('event_id', id)]);
+const migracija = !e1;
+const gosti = (data ?? []) as Gost[];
+const dosli = (svi ?? []).filter((s) => (s as { dosao_at?: string | null }).dosao_at).length;
+const dolazi = (svi ?? []).filter((s) => s.status === 'dolazi').length;
+const vrijeme = (iso: string | null) => (iso ? new Intl.DateTimeFormat('hr-HR', { timeZone: 'Europe/Zagreb', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)) : '');
+---
+
+<Base title={`Ulaz · ${event.naziv}`}>
+  <EventIzbornik id={id} naziv={event.naziv} />
+  {
+    !migracija ? (
+      <p class="poruka poruka--greska">Za ulaz treba pokrenuti migraciju 005_checkin.sql u Supabase SQL Editoru.</p>
+    ) : (
+      <>
+        {error && <p class="poruka poruka--greska" role="alert">{error}</p>}
+        <p style="font-size:1.25rem">Došlo: <strong>{dosli}</strong> · potvrđenih dolazaka: {dolazi}</p>
+        <p class="sitno">
+          Gosti s potvrđenim dolaskom imaju QR kod na svojoj osobnoj poveznici. Na ulazu ga skenirajte običnom kamerom mobitela: otvori se stranica s imenom gosta i gumbom za potvrdu. Mobitel mora biti prijavljen u nadzornu ploču.
+        </p>
+        <form method="get" class="redak">
+          <label>Traži gosta<input name="q" value={q} placeholder="ime, prezime, e-mail, tvrtka" autocomplete="off" /></label>
+          <label>
+            Prikaz
+            <select name="prikaz">
+              <option value="">Potvrđeni dolasci</option>
+              <option value="nisu" selected={prikaz === 'nisu'}>Još nisu došli</option>
+              <option value="dosli" selected={prikaz === 'dosli'}>Došli</option>
+            </select>
+          </label>
+          <button type="submit" class="gumb-sporedni">Prikaži</button>
+        </form>
+        {q && <p class="sitno">Traženje uključuje i goste koji nisu potvrdili dolazak.</p>}
+        {gosti.length ? (
+          <table>
+            <thead><tr><th>Gost</th><th>Ulaz</th><th></th></tr></thead>
+            <tbody>
+              {gosti.map((g) => (
+                <tr id={`g-${g.id}`}>
+                  <td>
+                    {[g.ime, g.prezime].filter(Boolean).join(' ') || g.email}
+                    {g.tvrtka && <span class="sitno"> · {g.tvrtka}</span>}
+                    {g.status !== 'dolazi' && <span class="sitno"> (nije potvrdio dolazak)</span>}
+                  </td>
+                  <td>{g.dosao_at ? <span class="oznaka oznaka--ok">{vrijeme(g.dosao_at)}</span> : ''}</td>
+                  <td>
+                    <form method="post">
+                      <input type="hidden" name="sudionik_id" value={g.id} />
+                      {g.dosao_at ? (
+                        <button type="submit" name="radnja" value="ponisti" class="gumb-sporedni">Poništi</button>
+                      ) : (
+                        <button type="submit" name="radnja" value="oznaci">Došao</button>
+                      )}
+                    </form>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <p class="sitno">Nema gostiju za ovaj prikaz.</p>
+        )}
+      </>
+    )
+  }
+</Base>

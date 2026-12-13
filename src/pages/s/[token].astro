@@ -6,6 +6,8 @@ import Pitanja from '../../components/Pitanja.astro';
 import EventZaglavlje from '../../components/EventZaglavlje.astro';
 import { jeJezik, jezikEventa, t, type Kljuc } from '../../lib/i18n';
 import { naziv, nedostajeObavezno, odgovoriIzObrasca, type EventJavno, type Sudionik } from '../../lib/eventi';
+import { checkinAdresa, qrSvg } from '../../lib/qr';
+import { javnaAdresa } from '../../lib/mailovi';
 
 const token = Astro.params.token ?? '';
 const ucitaj = async () => {
@@ -54,12 +56,28 @@ if (Astro.request.method === 'POST') {
   }
 }
 const { sudionik: s, event } = podaci;
+// QR kod za ulaz (migracija 005) kad gost dolazi.
+const ULAZ = {
+  hr: { naslov: 'Ulaz', tekst: 'Pokažite ovaj kod na ulazu. Možete spremiti snimku zaslona ili otvoriti ovu poveznicu iz maila.', dosao: 'Vaš dolazak je zabilježen.' },
+  en: { naslov: 'Entry', tekst: 'Show this code at the entrance. You can save a screenshot or open this link from the email.', dosao: 'Your arrival has been recorded.' },
+}[jezik];
+const qr = s.status === 'dolazi' && s.checkin_kod ? qrSvg(checkinAdresa(javnaAdresa(Astro.url), s.checkin_kod), ULAZ.naslov) : '';
 ---
 
 <Base title={naziv(event, jezik)} zaGoste jezik={jezik} jezici={event.jezici} brend={event.brend}>
   <EventZaglavlje event={event} jezik={jezik} />
   {spremljeno && <p class="poruka poruka--uspjeh" role="status">{t(jezik, 'spremljeno')}</p>}
   {poruka && <p class="poruka poruka--greska" role="alert">{t(jezik, poruka)}</p>}
+  {
+    qr && (
+      <section class="karta ulaz">
+        <h2>{ULAZ.naslov}</h2>
+        {s.dosao ? <p class="poruka poruka--uspjeh">{ULAZ.dosao}</p> : <p class="sitno">{ULAZ.tekst}</p>}
+        <div class="ulaz__qr" set:html={qr} />
+        <p class="sitno">{[s.ime, s.prezime].filter(Boolean).join(' ')}</p>
+      </section>
+    )
+  }
   {
     event.rok_prosao ? (
       <p class="poruka poruka--greska">{t(jezik, 'rok')}</p>

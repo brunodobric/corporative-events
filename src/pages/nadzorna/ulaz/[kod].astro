@@ -1,0 +1,59 @@
+---
+// Ulaz: stranica koju otvara QR kod gosta (kamera mobitela). Prijavljena osoba koja vidi event
+// (administrator, agencija ili klijent s pristupom) potvrđuje dolazak jednim dodirom.
+import Base from '../../../layouts/Base.astro';
+import { STATUS } from '../../../lib/nadzorna';
+
+const sb = Astro.locals.supabase;
+const kod = (Astro.params.kod ?? '').toLowerCase();
+type Gost = { id: string; event_id: string; event: string; ime: string; prezime: string; tvrtka: string; email: string; status: string; dosao_at: string | null; greska?: string };
+const ucitaj = async () => (/^[0-9a-f]{12}$/.test(kod) ? ((await sb.rpc('checkin_po_kodu', { p_kod: kod })).data as Gost | null) : null);
+let gost = await ucitaj();
+let potvrda: 'novi' | 'ranije' | 'ponisteno' | '' = '';
+let error = '';
+
+if (Astro.request.method === 'POST' && gost && !gost.greska) {
+  const f = await Astro.request.formData();
+  const dosao = f.get('radnja') !== 'ponisti';
+  const { data, error: e } = await sb.rpc('checkin_oznaci', { p_sudionik_id: gost.id, p_dosao: dosao });
+  const r = data as { ranije?: boolean; greska?: string } | null;
+  if (e || !r || r.greska) error = 'Dolazak nije zabilježen. Pokušajte ponovno.';
+  else potvrda = !dosao ? 'ponisteno' : r.ranije ? 'ranije' : 'novi';
+  gost = (await ucitaj()) ?? gost;
+}
+const ime = gost && !gost.greska ? [gost.ime, gost.prezime].filter(Boolean).join(' ') || gost.email : '';
+const vrijeme = (iso: string | null) => (iso ? new Intl.DateTimeFormat('hr-HR', { timeZone: 'Europe/Zagreb', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)) : '');
+---
+
+<Base title="Ulaz" uski>
+  {
+    !gost || gost.greska ? (
+      <div class="ulaz-ekran ulaz-ekran--ne">
+        <h1>Kod nije pronađen</h1>
+        <p>Kod ne postoji ili nemate pristup ovom eventu. Provjerite jeste li prijavljeni pravim e-mailom.</p>
+      </div>
+    ) : (
+      <>
+        {error && <p class="poruka poruka--greska" role="alert">{error}</p>}
+        <div class={`ulaz-ekran ${gost.dosao_at && potvrda !== 'ranije' ? 'ulaz-ekran--da' : potvrda === 'ranije' ? 'ulaz-ekran--pazi' : ''}`}>
+          <p class="sitno">{gost.event}</p>
+          <h1>{ime}</h1>
+          {gost.tvrtka && <p>{gost.tvrtka}</p>}
+          {potvrda === 'novi' && <p class="ulaz-ekran__stanje">Dolazak zabilježen u {vrijeme(gost.dosao_at)}</p>}
+          {potvrda === 'ranije' && <p class="ulaz-ekran__stanje">Gost je već ušao u {vrijeme(gost.dosao_at)}. Moguće je da je kod upotrijebljen dvaput.</p>}
+          {!potvrda && gost.dosao_at && <p class="ulaz-ekran__stanje">Gost je već ušao u {vrijeme(gost.dosao_at)}</p>}
+          {potvrda === 'ponisteno' && <p class="ulaz-ekran__stanje">Dolazak je poništen.</p>}
+          {gost.status !== 'dolazi' && <p class="poruka poruka--greska">Stanje odgovora: {STATUS[gost.status] ?? gost.status}</p>}
+        </div>
+        <form method="post">
+          {!gost.dosao_at ? (
+            <button type="submit" name="radnja" value="oznaci" class="ulaz-gumb">Potvrdi dolazak</button>
+          ) : (
+            <button type="submit" name="radnja" value="ponisti" class="gumb-sporedni">Poništi dolazak</button>
+          )}
+        </form>
+        <p><a href={`/nadzorna/${gost.event_id}/ulaz`}>Popis gostiju na ulazu</a></p>
+      </>
+    )
+  }
+</Base>
