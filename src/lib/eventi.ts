@@ -42,6 +42,9 @@ export type Sudionik = {
   odgovori: Record<string, string>;
   napomena: string;
   email_potvrden: boolean;
+  // Od migracije 005.
+  checkin_kod?: string;
+  dosao?: boolean;
 };
 
 // Engleski tekst ako postoji, inače hrvatski.

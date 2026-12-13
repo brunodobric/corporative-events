@@ -83,3 +83,15 @@ th, td { text-align: left; padding: .5rem; border-bottom: 1px solid var(--rub); 
 @media (max-width: 560px) { .ms-agenda__popis li { grid-template-columns: 1fr; gap: .25rem; } }
 .stavka { border-top: 1px dashed var(--rub); padding-top: .75rem; margin-top: .75rem; }
 .ms-pregled { background: #fff7d6; border-bottom: 1px solid #e8d48a; padding: .5rem 1rem; text-align: center; font-size: .875rem; }
+
+/* QR kod za ulaz na stranici gosta */
+.ulaz { text-align: center; }
+.ulaz__qr svg { width: min(100%, 16rem); height: auto; display: block; margin: .5rem auto; }
+/* Ulaz: zaslon nakon skeniranja QR koda */
+.ulaz-ekran { border-radius: var(--radius); padding: 1.5rem 1.25rem; margin: 1rem 0; background: var(--karta); border: 1px solid var(--rub); text-align: center; }
+.ulaz-ekran h1 { margin: .25rem 0; font-size: 1.8rem; }
+.ulaz-ekran--da { background: #e8f5ec; border-color: #9fd3b0; }
+.ulaz-ekran--pazi { background: #fff4d6; border-color: #e8c46a; }
+.ulaz-ekran--ne { background: #fbeaea; border-color: #e5a9a9; }
+.ulaz-ekran__stanje { font-weight: 600; font-size: 1.1rem; }
+.ulaz-gumb { width: 100%; padding: 1rem; font-size: 1.2rem; }

@@ -1,5 +1,5 @@
 ---
-// Kartice jednog eventa u nadzornoj ploči. Agencija i klijent vide samo Goste i Pregled stranice.
+// Kartice jednog eventa u nadzornoj ploči. Agencija i klijent vide Goste, Ulaz i Pregled stranice.
 interface Props {
   id: string;
   naziv: string;
@@ -17,6 +17,7 @@ const kartice = [
         { href: `/nadzorna/${id}/mailovi`, label: 'E-mailovi' },
       ]
     : []),
+  { href: `/nadzorna/${id}/ulaz`, label: 'Ulaz' },
   { href: `/nadzorna/${id}/pregled`, label: 'Pregled stranice' },
 ];
 ---

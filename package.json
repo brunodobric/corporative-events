@@ -14,7 +14,8 @@
     "@astrojs/cloudflare": "^14.4.2",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.118.0",
-    "astro": "^7.4.1"
+    "astro": "^7.4.1",
+    "qrcode-generator": "^2.0.4"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
