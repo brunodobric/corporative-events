@@ -89,9 +89,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
   res.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
   res.headers.set('Strict-Transport-Security', 'max-age=31536000');
-  // Dok proizvod nema ime i domenu (SITE_URL), ništa ne ide u tražilice.
-  // Poslije: stranice za goste i nadzorna ploča ostaju noindex, a *.workers.dev također.
-  if (zaGoste || path.startsWith('/nadzorna') || !procitaj('SITE_URL') || context.url.hostname.endsWith('.workers.dev')) {
+  // Dok proizvod nema ime i vlastitu domenu, ništa ne ide u tražilice (INDEKSIRANJE=da tek tada;
+  // SITE_URL je samo adresa za poveznice). Stranice za goste, nadzorna ploča i *.workers.dev ostaju noindex.
+  if (zaGoste || path.startsWith('/nadzorna') || procitaj('INDEKSIRANJE') !== 'da' || context.url.hostname.endsWith('.workers.dev')) {
     res.headers.set('X-Robots-Tag', 'noindex, nofollow');
   }
   return res;

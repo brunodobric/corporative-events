@@ -4,7 +4,7 @@ import Base from '../../../layouts/Base.astro';
 import EventIzbornik from '../../../components/EventIzbornik.astro';
 import { ucitajEvent } from '../../../lib/nadzorna';
 import { izLokalnog, uLokalno } from '../../../lib/vrijeme';
-import { mailPostavljen, posaljiMail } from '../../../lib/mail';
+import { mailPostavljen, posaljiMailGreska } from '../../../lib/mail';
 import { KOME, VRSTE_MAILA, ZADANO, jeVrstaMaila, javnaAdresa, posaljiVrstu, sastaviMail, type MailEvent, type MailTekstovi, type VrstaMaila } from '../../../lib/mailovi';
 import { procitaj } from '../../../lib/env';
 import type { Jezik } from '../../../lib/i18n';
@@ -44,9 +44,9 @@ if (Astro.request.method === 'POST' && migracija) {
     else {
       const jezik: Jezik = tx('jezik', 2) === 'en' ? 'en' : 'hr';
       const m = sastaviMail({ vrsta, event: data as MailEvent, jezik, ime: 'Ana', email, poveznica: `${adresa}/e/${event.slug}` });
-      const ok = await posaljiMail({ ...m, subject: `[Proba] ${m.subject}` });
-      if (ok) info = `Proba je poslana na ${email}. Gumb u probi vodi na stranicu eventa, gosti dobivaju osobnu poveznicu.`;
-      else error = 'Proba nije poslana. Provjerite Resend (ključ, potvrđenu domenu i MAIL_FROM).';
+      const greska = await posaljiMailGreska({ ...m, subject: `[Proba] ${m.subject}` });
+      if (!greska) info = `Proba je poslana na ${email}. Gumb u probi vodi na stranicu eventa, gosti dobivaju osobnu poveznicu.`;
+      else error = `Proba nije poslana. ${greska} (pošiljatelj: ${procitaj('MAIL_FROM')})`;
     }
   } else if (radnja === 'raspored') {
     const { error: e } = await sb

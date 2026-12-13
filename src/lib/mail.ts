@@ -27,21 +27,36 @@ const tijelo = (m: Poruka) => ({
 });
 
 export async function posaljiMail(m: Poruka & { kljuc?: string }): Promise<boolean> {
+  return (await posaljiMailGreska(m)) === '';
+}
+
+// Isto kao posaljiMail, ali vraća Resendovu poruku o grešci ('' kad je poslano), za prikaz administratoru.
+export async function posaljiMailGreska(m: Poruka & { kljuc?: string }): Promise<string> {
   if (!mailPostavljen()) {
     console.log('mail nije postavljen, preskačem slanje', { to: m.to, subject: m.subject, text: m.text });
-    return false;
+    return 'Resend nije postavljen (RESEND_API_KEY, MAIL_FROM).';
   }
-  const r = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${procitaj('RESEND_API_KEY')}`,
-      'Content-Type': 'application/json',
-      ...(m.kljuc ? { 'Idempotency-Key': m.kljuc } : {}),
-    },
-    body: JSON.stringify(tijelo(m)),
-  });
-  if (!r.ok) console.error('resend', r.status, await r.text());
-  return r.ok;
+  try {
+    const r = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${procitaj('RESEND_API_KEY')}`,
+        'Content-Type': 'application/json',
+        ...(m.kljuc ? { 'Idempotency-Key': m.kljuc } : {}),
+      },
+      body: JSON.stringify(tijelo(m)),
+    });
+    if (r.ok) return '';
+    const t = (await r.text()).slice(0, 400);
+    console.error('resend', r.status, t);
+    let poruka = t;
+    try {
+      poruka = (JSON.parse(t) as { message?: string }).message ?? t;
+    } catch {}
+    return `Resend ${r.status}: ${poruka}`;
+  } catch (e) {
+    return `Slanje nije uspjelo: ${String(e).slice(0, 200)}`;
+  }
 }
 
 // Skupno slanje (Resend batch, najviše 100 po pozivu). Rezultat po poruci, istim redom: id ili greška.
