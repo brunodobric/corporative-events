@@ -3,7 +3,9 @@
 import Base from '../../../layouts/Base.astro';
 import EventIzbornik from '../../../components/EventIzbornik.astro';
 import { ucitajEvent } from '../../../lib/nadzorna';
-import { jeVrsta, NAZIV_POLJA, POLJA, sadrzajIzObrasca, VRSTE, type Sadrzaj, type Vrsta } from '../../../lib/blokovi';
+import { jeVrsta, NAJVISE_STAVKI, NAZIV_POLJA, POLJA, sadrzajIzObrasca, STAVKE, VRSTE, type Sadrzaj, type Stavka, type Vrsta } from '../../../lib/blokovi';
+import { bucket, GreskaSlike, spremacSlika } from '../../../lib/slike';
+import { sigurnaSlika } from '../../../lib/brend';
 
 if (!Astro.locals.admin) return Astro.redirect(`/nadzorna/${Astro.params.id}`);
 const sb = Astro.locals.supabase;
@@ -17,6 +19,7 @@ const ucitaj = async () =>
 let blokovi = await ucitaj();
 
 let error = '';
+let porukaGreske = '';
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
   const radnja = String(f.get('radnja') ?? '');
@@ -27,9 +30,17 @@ if (Astro.request.method === 'POST') {
     if (jeVrsta(vrsta)) {
       const zadnji = blokovi.at(-1)?.redoslijed ?? 0;
       ({ error: e } = await sb.from('blokovi').insert({ event_id: id, vrsta, redoslijed: zadnji + 10 }));
+      if (e) porukaGreske = STAVKE[vrsta] ? 'Blok nije dodan. Za ovu vrstu bloka treba pokrenuti migraciju 004.' : '';
     }
   } else if (blok && radnja === 'spremi') {
-    ({ error: e } = await sb.from('blokovi').update({ sadrzaj: sadrzajIzObrasca(f, blok.vrsta) }).eq('id', blok.id));
+    try {
+      const sadrzaj = await sadrzajIzObrasca(f, blok.vrsta, spremacSlika(id));
+      ({ error: e } = await sb.from('blokovi').update({ sadrzaj }).eq('id', blok.id));
+      if (e) porukaGreske = 'Blok nije spremljen (možda je sadržaj predugačak ili migracija 004 nije pokrenuta).';
+    } catch (g) {
+      e = g;
+      porukaGreske = g instanceof GreskaSlike ? g.message : 'Slika nije spremljena.';
+    }
   } else if (blok && radnja === 'vidljiv') {
     ({ error: e } = await sb.from('blokovi').update({ vidljiv: !blok.vidljiv }).eq('id', blok.id));
   } else if (blok && radnja === 'obrisi') {
@@ -46,7 +57,7 @@ if (Astro.request.method === 'POST') {
     }
   }
   if (e) {
-    error = 'Promjena nije spremljena.';
+    error = porukaGreske || 'Promjena nije spremljena.';
     blokovi = await ucitaj();
   } else {
     return Astro.redirect(`/nadzorna/${id}/microsite${blok ? `#b-${blok.id}` : ''}`);
@@ -60,6 +71,14 @@ const OPIS_VRSTE: Partial<Record<Vrsta, string>> = {
   tekst: 'Prazan blok prikazuje opis eventa iz postavki.',
   detalji: 'Datum, vrijeme, mjesto i poveznica na kartu dolaze iz postavki eventa.',
   registracija: 'Obrazac se prikazuje dok je javna registracija otvorena (postavke). Prazan naslov: „Prijava na event“.',
+  agenda: 'Točke se prikazuju redom kojim su upisane. Prazne stavke se ne spremaju.',
+  galerija: 'Slike do 5 MB (JPG, PNG, WebP). Za velike fotografije s fotoaparata prvo smanjite veličinu.',
+};
+const imaSpremiste = !!bucket();
+const prazne = (b: { vrsta: Vrsta; sadrzaj: Sadrzaj }) => [...(b.sadrzaj?.stavke ?? []), ...Array.from({ length: (b.sadrzaj?.stavke?.length ?? 0) >= NAJVISE_STAVKI ? 0 : b.vrsta === 'galerija' ? 3 : 1 }, () => null as Stavka | null)];
+const tekst = (st: Stavka | null, k: string, j?: 'hr' | 'en') => {
+  const v = st?.[k];
+  return typeof v === 'string' ? (j ? '' : v) : j ? (v?.[j] ?? '') : '';
 };
 ---
 
@@ -86,7 +105,7 @@ const OPIS_VRSTE: Partial<Record<Vrsta, string>> = {
           </span>
         </div>
         {OPIS_VRSTE[b.vrsta] && <p class="sitno">{OPIS_VRSTE[b.vrsta]}</p>}
-        <form method="post">
+        <form method="post" enctype="multipart/form-data">
           <input type="hidden" name="blok_id" value={b.id} />
           {POLJA[b.vrsta].tekstovi.map((p) => (
             <div class={jezici.length > 1 ? 'dva-jezika' : undefined}>
@@ -103,8 +122,55 @@ const OPIS_VRSTE: Partial<Record<Vrsta, string>> = {
             </div>
           ))}
           {POLJA[b.vrsta].slika && (
-            <label>Slika (https adresa)<input name="slika_url" type="url" pattern="https://.*" maxlength="1000" value={b.sadrzaj?.slika_url ?? ''} /></label>
+            <div class="redak">
+              {sigurnaSlika(b.sadrzaj?.slika_url) && <img src={sigurnaSlika(b.sadrzaj?.slika_url)} alt="" style="max-height:80px;border-radius:4px" />}
+              {imaSpremiste && <label>Učitaj sliku<input type="file" name="slika_datoteka" accept="image/jpeg,image/png,image/webp,image/gif" /></label>}
+              <label>ili adresa slike<input name="slika_url" maxlength="1000" value={b.sadrzaj?.slika_url ?? ''} /></label>
+            </div>
           )}
+          {STAVKE[b.vrsta] && (() => {
+            const opis = STAVKE[b.vrsta]!;
+            const stavke = prazne(b);
+            return (
+              <>
+                <input type="hidden" name="broj_stavki" value={stavke.length} />
+                {stavke.map((st, n) => (
+                  <fieldset class="stavka">
+                    <legend>{st ? `${opis.naziv} ${n + 1}` : `Nova stavka: ${opis.naziv.toLowerCase()}`}</legend>
+                    {opis.polja.map((p) =>
+                      p.slika ? (
+                        <div class="redak">
+                          {sigurnaSlika(tekst(st, p.kljuc)) && <img src={sigurnaSlika(tekst(st, p.kljuc))} alt="" style="max-height:64px;border-radius:4px" />}
+                          {imaSpremiste && <label>{p.naziv}: učitaj<input type="file" name={`st_${n}_${p.kljuc}_datoteka`} accept="image/jpeg,image/png,image/webp,image/gif" /></label>}
+                          <label>ili adresa<input name={`st_${n}_${p.kljuc}`} maxlength={p.max} value={tekst(st, p.kljuc)} /></label>
+                        </div>
+                      ) : p.jezik ? (
+                        <div class={jezici.length > 1 ? 'dva-jezika' : undefined}>
+                          {jezici.map((j) => (
+                            <label>
+                              {p.naziv}{jezici.length > 1 && ` (${NAZIV_JEZIKA[j]})`}
+                              {p.dugo ? (
+                                <textarea name={`st_${n}_${p.kljuc}_${j}`} rows="2" maxlength={p.max}>{tekst(st, p.kljuc, j)}</textarea>
+                              ) : (
+                                <input name={`st_${n}_${p.kljuc}_${j}`} maxlength={p.max} value={tekst(st, p.kljuc, j)} />
+                              )}
+                            </label>
+                          ))}
+                        </div>
+                      ) : (
+                        <label>{p.naziv}<input name={`st_${n}_${p.kljuc}`} maxlength={p.max} value={tekst(st, p.kljuc)} /></label>
+                      ),
+                    )}
+                    {st && <label class="izbor"><input type="checkbox" name={`st_${n}_obrisi`} value="1" /> Obriši ovu stavku</label>}
+                  </fieldset>
+                ))}
+                {b.vrsta === 'galerija' && imaSpremiste && (
+                  <label>Dodaj više slika odjednom<input type="file" name="vise_slika" multiple accept="image/jpeg,image/png,image/webp,image/gif" /></label>
+                )}
+                <p class="sitno">Za još stavki spremite blok, pa se pojavi novo prazno polje. Najviše {NAJVISE_STAVKI}.</p>
+              </>
+            );
+          })()}
           <button type="submit" name="radnja" value="spremi">Spremi blok</button>
         </form>
       </div>

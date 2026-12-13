@@ -7,5 +7,7 @@
   // Javna adresa za poveznice u mailovima iz crona, dok nema SITE_URL (domene).
   "vars": { "ADRESA_WORKERA": "https://corporative-events.bruno-dobric32.workers.dev" },
   // Zakazani podsjetnici i follow-upovi: jednom na sat. Besplatni Cloudflare dopušta 5 okidača po računu.
-  "triggers": { "crons": ["5 * * * *"] }
+  "triggers": { "crons": ["5 * * * *"] },
+  // Slike stranica evenata (src/lib/slike.ts). Bucket se radi ručno u Cloudflareu (R2), u EU jurisdikciji.
+  "r2_buckets": [{ "binding": "SLIKE", "bucket_name": "corporative-events-slike", "jurisdiction": "eu" }]
 }

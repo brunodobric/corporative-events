@@ -65,4 +65,21 @@ th, td { text-align: left; padding: .5rem; border-bottom: 1px solid var(--rub); 
 .ms-naslovna p { font-size: 1.15rem; color: var(--tekst-blijed); margin: 0; }
 .ms-blok { margin: 1.75rem 0; }
 .ms-blok h2 { margin: 0 0 .5rem; }
+.ms-agenda__popis { list-style: none; padding: 0; margin: 0; }
+.ms-agenda__popis li { display: grid; grid-template-columns: 7.5rem 1fr; gap: .75rem; padding: .75rem 0; border-top: 1px solid var(--rub); }
+.ms-agenda__popis p { margin: .25rem 0 0; color: var(--tekst-blijed); }
+.ms-agenda__vrijeme { font-weight: 600; color: var(--boja, inherit); font-variant-numeric: tabular-nums; }
+.ms-govornici__popis { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 1.25rem; }
+.ms-govornici__popis img { width: 6rem; height: 6rem; object-fit: cover; border-radius: 50%; display: block; margin-bottom: .5rem; }
+.ms-govornici__popis p { margin: .25rem 0 0; }
+.ms-govornici__uloga { color: var(--tekst-blijed); }
+.ms-faq details { border-top: 1px solid var(--rub); padding: .75rem 0; }
+.ms-faq summary { cursor: pointer; font-weight: 600; }
+.ms-faq details p { margin: .5rem 0 0; }
+.ms-galerija__mreza { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: .75rem; }
+.ms-galerija__mreza figure { margin: 0; }
+.ms-galerija__mreza img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius); display: block; }
+.ms-galerija__mreza figcaption { font-size: .875rem; color: var(--tekst-blijed); margin-top: .25rem; }
+@media (max-width: 560px) { .ms-agenda__popis li { grid-template-columns: 1fr; gap: .25rem; } }
+.stavka { border-top: 1px dashed var(--rub); padding-top: .75rem; margin-top: .75rem; }
 .ms-pregled { background: #fff7d6; border-bottom: 1px solid #e8d48a; padding: .5rem 1rem; text-align: center; font-size: .875rem; }

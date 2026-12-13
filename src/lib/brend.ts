@@ -40,5 +40,6 @@ export function stilBrenda(b: Brend | null | undefined): string | undefined {
 // Samo https adrese slika (logo, naslovna slika).
 export function sigurnaSlika(url: unknown): string {
   const s = typeof url === 'string' ? url.trim() : '';
-  return /^https:\/\/[^\s"'<>]+$/.test(s) && s.length <= 1000 ? s : '';
+  // Vanjska https adresa ili slika učitana u naše spremište (/slike/...).
+  return (/^https:\/\/[^\s"'<>]+$/.test(s) || /^\/slike\/[A-Za-z0-9/._-]+$/.test(s)) && s.length <= 1000 ? s : '';
 }
