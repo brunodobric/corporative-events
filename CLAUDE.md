@@ -38,9 +38,10 @@ npm run build
 Važne datoteke:
 - `src/middleware.ts`: Supabase klijent po zahtjevu (httpOnly kolačići), jezik (`?lang=`, kolačić `ce_jezik`, Accept-Language), zaštita `/nadzorna`, CSP i sigurnosna zaglavlja, noindex.
 - `src/pages/e/[slug].astro`: microsite eventa (`components/Microsite.astro`, blokovi redom) s registracijom. `src/pages/s/[token].astro`: osobna poveznica gosta (odgovor, promjena prijave). Obje stranice nose brend eventa (`lib/brend.ts`: CSS varijable `--boja`, `--pozadina`, `--tekst`, `--font`, logo u zaglavlju).
-- `src/pages/nadzorna/`: eventi (`index`), agencije s brendovima i pristupima (`agencije/`), event: gosti, filtri, izvoz CSV i pristup klijenta (`[id].astro`, `[id]/izvoz.csv.ts`), postavke i objava (`[id]/postavke`), uređivač blokova (`[id]/microsite`), pregled stranice i prije objave (`[id]/pregled`). Uloga je u `locals.admin` (RPC `je_admin`, middleware).
+- `src/pages/nadzorna/`: eventi (`index`), agencije s brendovima i pristupima (`agencije/`), event: gosti, filtri, izvoz CSV i pristup klijenta (`[id].astro`, `[id]/izvoz.csv.ts`), postavke i objava (`[id]/postavke`), uređivač blokova (`[id]/microsite`), dodatna pitanja za goste (`[id]/pitanja`, do 10, spremaju se u `eventi.pitanja`), uvoz gostiju (`[id]/uvoz`), pregled stranice i prije objave (`[id]/pregled`). Uloga je u `locals.admin` (RPC `je_admin`, middleware).
 - `src/pages/prijava.astro` i `src/pages/auth/potvrda.ts`: prijava poveznicom (`signInWithOtp`, povratak s `code` ili `token_hash`) ili lozinkom. Javne registracije računa nema.
 - Blokovi: `lib/blokovi.ts` (vrste `naslovna`, `tekst`, `detalji`, `registracija`; tekstovi `{hr, en}`). Nova vrsta bloka: stavka u `VRSTE` i `POLJA`, prikaz u `Microsite.astro` i proširenje provjere u bazi.
+- **Uvoz gostiju (`src/lib/uvoz.ts`, bez biblioteka):** CSV (razdjelnik `;`, `,` ili tab; UTF-8 ili Windows-1250), Excel `.xlsx` (ZIP raspakiran s `DecompressionStream`, prvi list) ili tablica zalijepljena iz Excela. Stupci se prepoznaju po naslovu (HR i EN), administrator ih može promijeniti; pregled prije spremanja, preskaču se postojeći, ponovljeni i neispravni e-mailovi. Stari `.xls` nije podržan. Uvoz ne šalje mailove.
 - `src/lib/mail.ts`: Resend bez biblioteke (pojedinačno i skupno do 100 po pozivu, Idempotency-Key). `src/lib/turnstile.ts`: zaštita od botova.
 - **E-mailovi gostima (migracija 003, `src/lib/mailovi.ts`, stranica `[id]/mailovi`):** pozivnica (gosti s popisa), podsjetnik (status `ceka`) i follow-up (status `dolazi`), svaki gostu najviše jednom (tablica `mailovi`, neuspjeli se ponavljaju). Mail nosi brend eventa i osobnu poveznicu `/s/<token>`; tokene daje samo `mail_primatelji` s tajnom. Tekstovi po eventu u `eventi.mail_tekstovi` (`{ime}`, `{event}`), Reply-To `eventi.odgovor_na`. Podsjetnik i follow-up zakazuju se (`podsjetnik_at`, `follow_up_at`), a šalje ih cron u `src/worker.ts` (`5 * * * *`, `mail_zakazani`, prozor 7 dana). Slanje gostima samo za objavljen event; proba ide administratoru. Poveznice u mailu: `SITE_URL`, inače `ADRESA_WORKERA` (u `wrangler.jsonc`). Potvrda registracije koristi isti predložak (`registracija`).
 
@@ -75,7 +76,7 @@ Gotovo: kostur (Astro, Worker, middleware), migracija 001 (eventi, sudionici, fu
 
 **Sljedeće (redoslijed dogovoren 12. 12. 2026.):**
 1. E-mail: napravljeno (migracija 003 pokrenuta, Resend postavljen); proba na pravom Resendu i poveznice na event.digitalnipartner.hr rade (13. 12. 2026.). Mailovi su na početku završavali u spamu (nova domena); DMARC i ugled domene pratiti.
-2. Uvoz popisa gostiju (CSV/Excel), dodatna pitanja u uređivaču.
+2. Uvoz popisa gostiju (CSV/Excel) i dodatna pitanja: napravljeno (13. 12. 2026.), bez migracije.
 3. Blokovi za paket Event: agenda, govornici, FAQ, galerija; učitavanje slika (Storage ili R2). QR check-in.
 4. Domena klijenta (Cloudflare for SaaS), ime, domena i vizualni identitet platforme.
 5. PWA, tek na zahtjev klijenta.

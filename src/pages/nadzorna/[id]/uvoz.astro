@@ -1,0 +1,200 @@
+---
+// Uvoz popisa gostiju (samo administrator): CSV, Excel (.xlsx) ili tablica zalijepljena iz Excela.
+// Prvi korak pokazuje pregled i prepoznate stupce, drugi sprema nove goste.
+import Base from '../../../layouts/Base.astro';
+import EventIzbornik from '../../../components/EventIzbornik.astro';
+import { ucitajEvent } from '../../../lib/nadzorna';
+import { POLJA_UVOZA, citajCsv, citajDatoteku, jePoljeUvoza, prepoznajStupce, pripremiGoste, type PoljeUvoza, type Pregled, type Tablica } from '../../../lib/uvoz';
+
+if (!Astro.locals.admin) return Astro.redirect(`/nadzorna/${Astro.params.id}`);
+const sb = Astro.locals.supabase;
+const id = Astro.params.id ?? '';
+const event = await ucitajEvent(sb, id);
+if (!event) return Astro.rewrite('/404');
+
+const NAJVISE_REDAKA = 5000;
+let error = '';
+let tablica: Tablica | null = null;
+let mapa: (PoljeUvoza | '')[] = [];
+let bezZaglavlja = false;
+let jezik: 'hr' | 'en' = 'hr';
+let pregled: Pregled | null = null;
+
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const radnja = String(f.get('radnja') ?? '');
+  jezik = f.get('jezik') === 'en' ? 'en' : 'hr';
+  try {
+    if (radnja === 'ucitaj') {
+      const dat = f.get('datoteka');
+      const zalijepljeno = String(f.get('zalijepljeno') ?? '').trim();
+      if (dat instanceof File && dat.size > 0) {
+        if (dat.size > 10 * 1024 * 1024) throw new Error('velika');
+        tablica = await citajDatoteku(dat.name, new Uint8Array(await dat.arrayBuffer()));
+      } else if (zalijepljeno) {
+        tablica = citajCsv(zalijepljeno);
+      } else {
+        error = 'Odaberite datoteku ili zalijepite popis.';
+      }
+      if (tablica) ({ mapa, bezZaglavlja } = prepoznajStupce(tablica));
+    } else {
+      tablica = JSON.parse(String(f.get('tablica') ?? '[]')) as Tablica;
+      if (!Array.isArray(tablica) || !tablica.every((r) => Array.isArray(r) && r.every((c) => typeof c === 'string'))) throw new Error('tablica');
+      bezZaglavlja = !!f.get('bez_zaglavlja');
+      const sirinaT = Math.max(0, ...tablica.slice(0, 50).map((r) => r.length));
+      mapa = Array.from({ length: sirinaT }, (_, i) => {
+        const v = f.get(`stupac_${i}`);
+        return jePoljeUvoza(v) ? v : '';
+      });
+    }
+  } catch (e) {
+    const poruka = e instanceof Error ? e.message : '';
+    error =
+      poruka === 'xls'
+        ? 'Stari Excel format (.xls) nije podržan. U Excelu odaberite Spremi kao → Excel radna knjiga (.xlsx) ili CSV.'
+        : poruka === 'velika'
+          ? 'Datoteka je veća od 10 MB.'
+          : 'Datoteku nije moguće pročitati. Provjerite je li CSV ili .xlsx.';
+    tablica = null;
+  }
+
+  if (tablica) {
+    tablica = tablica.filter((r) => r.some((c) => c.trim())).slice(0, NAJVISE_REDAKA + 1);
+    if (!tablica.length) {
+      error = 'U datoteci nema redaka.';
+      tablica = null;
+    } else if (!mapa.includes('email')) {
+      error = 'Nije prepoznat stupac s e-mailom. Odaberite ga ispod.';
+    }
+  }
+
+  if (tablica && mapa.includes('email')) {
+    // Postojeći e-mailovi eventa (radi duplikata), u dijelovima po 1000.
+    const postojeci = new Set<string>();
+    for (let od = 0; ; od += 1000) {
+      const { data } = await sb.from('sudionici').select('email').eq('event_id', id).range(od, od + 999);
+      for (const s of data ?? []) postojeci.add(String(s.email).toLowerCase());
+      if (!data || data.length < 1000) break;
+    }
+    pregled = pripremiGoste(tablica, mapa, bezZaglavlja, postojeci, jezik);
+
+    if (radnja === 'uvezi') {
+      let dodano = 0;
+      for (let i = 0; i < pregled.novi.length; i += 500) {
+        const dio = pregled.novi.slice(i, i + 500).map((g) => ({ ...g, event_id: id }));
+        const { error: e } = await sb.from('sudionici').insert(dio);
+        if (e) {
+          error = `Uvoz je stao nakon ${dodano} gostiju. ${e.code === '23505' ? 'Neki e-mail je u međuvremenu dodan na popis.' : 'Provjerite podatke i pokušajte ponovno.'}`;
+          break;
+        }
+        dodano += dio.length;
+      }
+      if (!error) return Astro.redirect(`/nadzorna/${id}?uvezeno=${dodano}`);
+      tablica = null;
+      pregled = null;
+    }
+  }
+}
+
+const zaglavlje = tablica?.[0] ?? [];
+const sirina = tablica ? Math.max(0, ...tablica.slice(0, 50).map((r) => r.length)) : 0;
+const uzorak = tablica ? tablica.slice(bezZaglavlja ? 0 : 1, (bezZaglavlja ? 0 : 1) + 3) : [];
+const en = event.jezici.includes('en');
+---
+
+<Base title={`Uvoz gostiju · ${event.naziv}`}>
+  <EventIzbornik id={id} naziv={event.naziv} />
+  <p><a href={`/nadzorna/${id}`}>Natrag na goste</a></p>
+  <h2>Uvoz gostiju</h2>
+  {error && <p class="poruka poruka--greska" role="alert">{error}</p>}
+
+  {
+    !tablica ? (
+      <form method="post" enctype="multipart/form-data" class="karta">
+        <label>
+          Datoteka (Excel .xlsx ili CSV)
+          <input type="file" name="datoteka" accept=".xlsx,.csv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+        </label>
+        <label>
+          ili zalijepite stupce iz Excela
+          <textarea name="zalijepljeno" rows="6" placeholder={'E-mail\tIme\tPrezime\tTvrtka\nana@tvrtka.hr\tAna\tHorvat\tTvrtka d.o.o.'} />
+        </label>
+        {en && (
+          <label>
+            Jezik gostiju kad ga nema u popisu
+            <select name="jezik">
+              <option value="hr">Hrvatski</option>
+              <option value="en">Engleski</option>
+            </select>
+          </label>
+        )}
+        <p class="sitno">
+          Prepoznaju se stupci E-mail, Ime, Prezime (ili Ime i prezime zajedno), Tvrtka i Jezik. Čita se prvi list, najviše {NAJVISE_REDAKA} gostiju. Gosti koji su već na popisu se preskaču.
+        </p>
+        <button type="submit" name="radnja" value="ucitaj">Pregledaj</button>
+      </form>
+    ) : (
+      <form method="post" class="karta">
+        <textarea name="tablica" hidden style="display:none">{JSON.stringify(tablica)}</textarea>
+        <input type="hidden" name="jezik" value={jezik} />
+        <h3>Stupci</h3>
+        <label class="izbor"><input type="checkbox" name="bez_zaglavlja" value="1" checked={bezZaglavlja} /> Prvi redak su već gosti (nema naslova stupaca)</label>
+        <div style="overflow-x:auto">
+          <table>
+            <thead>
+              <tr>
+                {Array.from({ length: sirina }, (_, i) => (
+                  <th>
+                    {!bezZaglavlja && <span class="sitno">{zaglavlje[i] || `Stupac ${i + 1}`}</span>}
+                    <select name={`stupac_${i}`} aria-label={`Stupac ${i + 1}`}>
+                      <option value="">Ne uvozi</option>
+                      {Object.entries(POLJA_UVOZA).map(([k, v]) => <option value={k} selected={mapa[i] === k}>{v}</option>)}
+                    </select>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {uzorak.map((r) => <tr>{Array.from({ length: sirina }, (_, i) => <td class="sitno">{r[i] ?? ''}</td>)}</tr>)}
+            </tbody>
+          </table>
+        </div>
+        <button type="submit" name="radnja" value="osvjezi" class="gumb-sporedni">Osvježi pregled</button>
+
+        {pregled && (
+          <>
+            <h3>Pregled</h3>
+            <p>
+              Novih gostiju: <strong>{pregled.novi.length}</strong>
+              {pregled.vecNaPopisu > 0 && ` · već na popisu: ${pregled.vecNaPopisu}`}
+              {pregled.dupliUDatoteci > 0 && ` · ponovljeni u datoteci: ${pregled.dupliUDatoteci}`}
+              {pregled.neispravni.length > 0 && ` · bez ispravnog e-maila: ${pregled.neispravni.length}`}
+            </p>
+            {pregled.neispravni.length > 0 && (
+              <details>
+                <summary>Retci bez ispravnog e-maila (ne uvoze se)</summary>
+                <ul class="sitno">
+                  {pregled.neispravni.slice(0, 50).map((n) => <li>Redak {n.red}: {n.vrijednost || '(prazno)'}</li>)}
+                </ul>
+              </details>
+            )}
+            {pregled.novi.length > 0 && (
+              <table>
+                <thead><tr><th>E-mail</th><th>Ime</th><th>Prezime</th><th>Tvrtka</th><th>Jezik</th></tr></thead>
+                <tbody>
+                  {pregled.novi.slice(0, 10).map((g) => <tr><td>{g.email}</td><td>{g.ime}</td><td>{g.prezime}</td><td>{g.tvrtka}</td><td>{g.jezik}</td></tr>)}
+                </tbody>
+              </table>
+            )}
+            {pregled.novi.length > 10 && <p class="sitno">i još {pregled.novi.length - 10}.</p>}
+            <p style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap">
+              <button type="submit" name="radnja" value="uvezi" disabled={!pregled.novi.length}>Uvezi {pregled.novi.length} gostiju</button>
+              <a href={`/nadzorna/${id}/uvoz`}>Druga datoteka</a>
+            </p>
+            <p class="sitno">Uvoz ne šalje mailove. Pozivnice šaljete na kartici E-mailovi.</p>
+          </>
+        )}
+      </form>
+    )
+  }
+</Base>
