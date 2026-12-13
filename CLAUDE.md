@@ -74,7 +74,7 @@ Dok varijabla `INDEKSIRANJE` nije `da` (tek kad proizvod dobije ime i domenu), s
 Gotovo: kostur (Astro, Worker, middleware), migracija 001 (eventi, sudionici, funkcije za goste), migracija 002 (administrator, agencije, brendovi, pristupi, blokovi), microsite od blokova u brendu klijenta na HR i EN, stranica odgovora gosta, nadzorna ploča (agencije, brendovi, pristupi, postavke i objava eventa, uređivač blokova, pregled, gosti s filtrima, izvoz CSV), prijava poveznicom, e-mailovi gostima (pozivnica, podsjetnik, follow-up, cron, zapis poslanih; migracija 003). Provjereno lokalno (Postgres + PostgREST + lažni auth, Playwright), ne na pravom Supabaseu.
 
 **Sljedeće (redoslijed dogovoren 12. 12. 2026.):**
-1. E-mail: napravljeno (migracija 003 pokrenuta, Resend postavljen); proba na pravom Resendu još nije potvrđena.
+1. E-mail: napravljeno (migracija 003 pokrenuta, Resend postavljen); proba na pravom Resendu i poveznice na event.digitalnipartner.hr rade (13. 12. 2026.). Mailovi su na početku završavali u spamu (nova domena); DMARC i ugled domene pratiti.
 2. Uvoz popisa gostiju (CSV/Excel), dodatna pitanja u uređivaču.
 3. Blokovi za paket Event: agenda, govornici, FAQ, galerija; učitavanje slika (Storage ili R2). QR check-in.
 4. Domena klijenta (Cloudflare for SaaS), ime, domena i vizualni identitet platforme.
