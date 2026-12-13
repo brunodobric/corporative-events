@@ -5,7 +5,7 @@ import Turnstile from './Turnstile.astro';
 import Pitanja from './Pitanja.astro';
 import { datumVrijeme, krajEventa, t, type Jezik, type Kljuc } from '../lib/i18n';
 import { naziv, opis, type EventJavno } from '../lib/eventi';
-import { POCETNI, type Blok } from '../lib/blokovi';
+import { POCETNI, tekstStavke, type Blok } from '../lib/blokovi';
 import { sigurnaSlika } from '../lib/brend';
 
 interface Props {
@@ -68,6 +68,64 @@ const DO = { hr: 'do', en: 'until' } as const;
               <strong>{t(jezik, 'gdje')}:</strong> {gdje}
               {karta && <> · <a href={karta} target="_blank" rel="noopener">{KARTA[jezik]}</a></>}
             </p>
+          )}
+        </section>
+      );
+    }
+    if (b.vrsta === 'agenda' || b.vrsta === 'govornici' || b.vrsta === 'faq' || b.vrsta === 'galerija') {
+      const stavke = s.stavke ?? [];
+      const ts = (st: (typeof stavke)[number], k: string) => tekstStavke(st, k, jezik);
+      if (!stavke.length) return null;
+      const NASLOV = { agenda: { hr: 'Program', en: 'Programme' }, govornici: { hr: 'Govornici', en: 'Speakers' }, faq: { hr: 'Česta pitanja', en: 'Frequently asked questions' }, galerija: { hr: '', en: '' } }[b.vrsta][jezik];
+      const naslov = tx(s.naslov) || NASLOV;
+      return (
+        <section class={`ms-blok ms-${b.vrsta}`}>
+          {naslov && <h2>{naslov}</h2>}
+          {b.vrsta === 'agenda' && (
+            <ol class="ms-agenda__popis">
+              {stavke.map((st) => (
+                <li>
+                  <span class="ms-agenda__vrijeme">{ts(st, 'vrijeme')}</span>
+                  <div>
+                    {ts(st, 'naslov') && <strong>{ts(st, 'naslov')}</strong>}
+                    {ts(st, 'opis') && <p style="white-space:pre-line">{ts(st, 'opis')}</p>}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+          {b.vrsta === 'govornici' && (
+            <ul class="ms-govornici__popis">
+              {stavke.map((st) => (
+                <li>
+                  {sigurnaSlika(ts(st, 'slika')) && <img src={sigurnaSlika(ts(st, 'slika'))} alt={ts(st, 'ime')} loading="lazy" />}
+                  <div>
+                    <strong>{ts(st, 'ime')}</strong>
+                    {ts(st, 'uloga') && <p class="ms-govornici__uloga">{ts(st, 'uloga')}</p>}
+                    {ts(st, 'opis') && <p style="white-space:pre-line">{ts(st, 'opis')}</p>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          {b.vrsta === 'faq' &&
+            stavke.map((st) => (
+              <details>
+                <summary>{ts(st, 'pitanje')}</summary>
+                <p style="white-space:pre-line">{ts(st, 'odgovor')}</p>
+              </details>
+            ))}
+          {b.vrsta === 'galerija' && (
+            <div class="ms-galerija__mreza">
+              {stavke.map((st) =>
+                sigurnaSlika(ts(st, 'slika')) ? (
+                  <figure>
+                    <a href={sigurnaSlika(ts(st, 'slika'))} target="_blank" rel="noopener"><img src={sigurnaSlika(ts(st, 'slika'))} alt={ts(st, 'opis')} loading="lazy" /></a>
+                    {ts(st, 'opis') && <figcaption>{ts(st, 'opis')}</figcaption>}
+                  </figure>
+                ) : null,
+              )}
+            </div>
           )}
         </section>
       );

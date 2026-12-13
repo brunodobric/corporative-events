@@ -85,7 +85,8 @@ export function sastaviMail(o: {
   const kada = event.pocetak ? `${datumVrijeme(event.pocetak, jezik)}${event.kraj ? ` ${jezik === 'hr' ? 'do' : 'until'} ${krajEventa(event.pocetak, event.kraj, jezik)}` : ''}` : '';
   const gdje = [event.mjesto, event.adresa].filter(Boolean).join(', ');
   const boja = event.brend && jeBoja(event.brend.boja_primarna) ? event.brend.boja_primarna : '#1f3a5f';
-  const logo = sigurnaSlika(event.brend?.logo_url);
+  const logoPut = sigurnaSlika(event.brend?.logo_url);
+  const logo = logoPut.startsWith('/') ? `${javnaAdresa()}${logoPut}` : logoPut;
   const gumb = z.gumb[jezik];
 
   const text = [uvod, '', ev, kada, gdje, '', `${gumb}: ${poveznica}`, '', ZAVRSNO[jezik]].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n');
